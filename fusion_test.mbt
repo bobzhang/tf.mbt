@@ -245,7 +245,8 @@ test "random numbers without a seed" {
   let (mean, variance) = moments(values)
   assert_true((mean - 1).abs() < 0.04)
   assert_true((variance - 4.0 / 3.0).abs() < 0.04)
-  assert_true(values.iter().all(v => v >= -1 && v < 3))
+  // Like in tfjs, numbers just below 3 can become 3 when they are rounded to 32 bits.
+  assert_true(values.iter().all(v => v >= -1 && v <= 3))
   // Neighbors and other draws are independent.
   let products = Array::makei(n - 1, i => (values[i] - 1) * (values[i + 1] - 1))
   assert_true(moments(products).0.abs() < 0.05)

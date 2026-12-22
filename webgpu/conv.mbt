@@ -278,7 +278,9 @@ fn WebGpuBackend::conv_backprop_input(
   filter : Value,
   info : ConvInfo,
 ) -> Value? raise TfError {
-  guard all_floats([dy, filter]) else { return None }
+  guard all_floats([dy, filter]) && size_of(info.in_shape) > 0 else {
+    return None
+  }
   let (ci, co) = (info.in_channels, info.out_channels)
   if is_pointwise(info) {
     let y = self.mat_mul(as_matrix(dy, co), as_matrix(filter, co), false, true)
@@ -444,7 +446,9 @@ fn WebGpuBackend::depthwise_backprop_input(
   filter : Value,
   info : ConvInfo,
 ) -> Value? raise TfError {
-  guard all_floats([dy, filter]) else { return None }
+  guard all_floats([dy, filter]) && size_of(info.in_shape) > 0 else {
+    return None
+  }
   let inputs = [("dy", dy), ("weights", filter)]
   Some(
     self.window_job(
@@ -658,7 +662,7 @@ fn WebGpuBackend::avg_pool_grad(
   dy : Value,
   info : ConvInfo,
 ) -> Value? raise TfError {
-  guard dy.dtype == F32 else { return None }
+  guard dy.dtype == F32 && size_of(info.in_shape) > 0 else { return None }
   Some(
     self.window_job("avg_pool_grad", [("dy", dy)], info, F32, info.in_shape, () => {
       let body =

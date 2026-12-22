@@ -150,3 +150,20 @@ test "pooling in other layouts" {
     })
   }
 }
+
+///|
+/// Padding alone can give an image without pixels some outputs.
+test "gradients for images without pixels" {
+  let pad = @tf.Pad::Explicit([(2, 2), (0, 0)])
+  let image = [1, 0, 2, 1]
+  check_windows("average", xs => xs[0].avg_pool([2], strides=[1], pad~), [image])
+  check_windows("maximum", xs => xs[0].max_pool([2], strides=[1], pad~), [image])
+  check_windows("depthwise", xs => xs[0].depthwise_conv2d(xs[1], pad~), [
+    image,
+    [2, 2, 1, 1],
+  ])
+  check_windows("convolution", xs => xs[0].conv2d(xs[1], pad~), [
+    image,
+    [2, 2, 1, 1],
+  ])
+}

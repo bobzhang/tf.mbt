@@ -275,13 +275,18 @@ fn is_large(kernel : Kernel, xs : Array[Value]) -> Bool {
       size_of(shape)
     }
     OneHot(depth~, ..) => size_of(xs[0].shape) * depth
-    UnsortedSegmentSum(num_segments~) => num_segments
+    UnsortedSegmentSum(num_segments~) => {
+      let ids = Int32::max(1, size_of(xs[1].shape))
+      size_of(xs[0].shape) / ids * num_segments
+    }
     ConvBackpropInput(info)
     | DepthwiseConvBackpropInput(info)
     | AvgPoolGrad(info) => size_of(info.in_shape)
-    Resize(_, size~, ..)
-    | CropAndResize(_, size~, ..)
-    | Transform(_, size~, ..) => size.0 * size.1
+    Resize(_, size~, ..) | Transform(_, size~, ..) =>
+      xs[0].shape[0] * size.0 * size.1 * xs[0].shape[3]
+    // One picture for every box
+    CropAndResize(_, size~, ..) =>
+      xs[1].shape[0] * size.0 * size.1 * xs[0].shape[3]
     _ => 0
   }
   size > SMALL
