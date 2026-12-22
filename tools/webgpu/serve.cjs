@@ -7,7 +7,7 @@ const path = require('path');
 const root = path.resolve(__dirname, '../..');
 const port = Number(process.argv[2] ?? 8817);
 const types = {
-  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.json': 'application/json', '.wasm': 'application/wasm',
 };
 

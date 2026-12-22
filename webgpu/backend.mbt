@@ -12,18 +12,54 @@ using @kernel {
   type ConvInfo,
   type Interpolation,
   type FillMode,
+  type Canvas,
   trait Backend,
   size_of,
 }
 
 ///|
-/// The elements of a tensor on the host, on the GPU, or both. They never change, so
-/// copies stay valid.
+/// The elements of a tensor on the host, on the GPU, or both, or a plan how to compute
+/// them. They never change, so copies stay valid.
 priv struct Entry {
   dtype : DType
   length : Int32
   mut host : Buffer?
   mut gpu : GpuBuffer?
+  mut plan : Plan?
+  /// The tensor, unless it is disposed, and all operands of plans
+  mut owners : Int32
+  /// Will be needed for a long time, see `settle`.
+  mut lasting : Bool
+  /// Was computed as a part of something else already.
+  mut fused : Bool
+  // Temporary data of `fuse` and `measure`
+  mut visited : Int32
+  mut viewed : Int32
+  mut term : Int32
+  mut uses : Int32
+}
+
+///|
+fn Entry::new(
+  dtype : DType,
+  length : Int32,
+  host? : Buffer,
+  gpu? : GpuBuffer,
+) -> Entry {
+  {
+    dtype,
+    length,
+    host,
+    gpu,
+    plan: None,
+    owners: 1,
+    lasting: false,
+    fused: false,
+    visited: 0,
+    viewed: 0,
+    term: 0,
+    uses: 0,
+  }
 }
 
 ///|
@@ -38,6 +74,10 @@ struct WebGpuBackend {
   mut next_id : Int32
   forward_small : Bool
   fallbacks : Map[String, Int32]
+  /// How many tensors a shader can use
+  max_buffers : Int32
+  /// Changes whenever plans are visited.
+  mut stamp : Int32
 }
 
 ///|
@@ -47,12 +87,15 @@ pub fn WebGpuBackend::from_device(
   device : Device,
   forward_small~ : Bool = true,
 ) -> WebGpuBackend {
+  let gpu = Gpu::new(device)
   {
-    gpu: Gpu::new(device),
+    gpu,
     entries: Map([]),
     next_id: 0,
     forward_small,
     fallbacks: Map([]),
+    max_buffers: gpu.max_buffers(),
+    stamp: 0,
   }
 }
 
@@ -90,12 +133,7 @@ fn WebGpuBackend::add(self : WebGpuBackend, entry : Entry) -> Data {
 
 ///|
 fn WebGpuBackend::add_host(self : WebGpuBackend, buffer : Buffer) -> Data {
-  self.add({
-    dtype: buffer.dtype(),
-    length: buffer.length(),
-    host: Some(buffer),
-    gpu: None,
-  })
+  self.add(Entry::new(buffer.dtype(), buffer.length(), host=buffer))
 }
 
 ///|
@@ -111,22 +149,12 @@ fn WebGpuBackend::entry(
 }
 
 ///|
-/// The tensor's memory on the GPU, after copying it there if necessary.
+/// The tensor's memory on the GPU, after computing it or copying it there if necessary.
 fn WebGpuBackend::on_gpu(
   self : WebGpuBackend,
   v : Value,
 ) -> GpuBuffer raise TfError {
-  let entry = self.entry(v.data)
-  match (entry.gpu, entry.host) {
-    (Some(buffer), _) => buffer
-    (None, Some(host)) => {
-      let buffer = self.gpu.alloc(entry.length * 4)
-      self.gpu.write(buffer, host)
-      entry.gpu = Some(buffer)
-      buffer
-    }
-    (None, None) => abort("data without storage")
-  }
+  self.realize(self.entry(v.data))
 }
 
 ///|
@@ -135,14 +163,14 @@ fn WebGpuBackend::on_host(
   data : Data,
 ) -> Buffer raise TfError {
   let entry = self.entry(data)
-  match (entry.host, entry.gpu) {
-    (Some(host), _) => host
-    (None, Some(buffer)) => {
+  match entry.host {
+    Some(host) => host
+    None => {
+      let buffer = self.realize(entry)
       let host = self.gpu.read_sync(buffer, entry.dtype, entry.length)
       entry.host = Some(host)
       host
     }
-    (None, None) => abort("data without storage")
   }
 }
 
@@ -165,24 +193,52 @@ pub impl Backend for WebGpuBackend with fn download(self, data) {
 ///|
 pub impl Backend for WebGpuBackend with fn read(self, data) {
   let entry = self.entry(data)
-  match (entry.host, entry.gpu) {
-    (Some(host), _) => host
-    (None, Some(buffer)) => {
+  match entry.host {
+    Some(host) => host
+    None => {
+      let buffer = self.realize(entry)
       let host = self.gpu.read(buffer, entry.dtype, entry.length)
       entry.host = Some(host)
       host
     }
-    (None, None) => abort("data without storage")
   }
 }
 
 ///|
 pub impl Backend for WebGpuBackend with fn dispose(self, data) {
   if data is Handle(id) && self.entries.get(id) is Some(entry) {
-    if entry.gpu is Some(buffer) {
-      self.gpu.free(buffer)
-    }
     self.entries.remove(id)
+    self.release(entry)
+  }
+}
+
+///|
+pub impl Backend for WebGpuBackend with fn fill(self, dtype, length, value) {
+  if length <= SMALL || !(dtype is (F32 | I32 | Bool)) {
+    return self.add_host(Buffer::filled(dtype, length, value))
+  }
+  let entry = Entry::new(dtype, length)
+  entry.plan = Some({ step: Fill(value), operands: [], })
+  self.add(entry)
+}
+
+///|
+pub impl Backend for WebGpuBackend with fn random(
+  self,
+  distribution,
+  length,
+  seed~,
+) {
+  guard length > SMALL else { return None }
+  let entry = Entry::new(F32, length)
+  entry.plan = Some({ step: Random(distribution, seed), operands: [], })
+  Some(self.add(entry))
+}
+
+///|
+pub impl Backend for WebGpuBackend with fn settle(self, data) {
+  if data is Handle(id) && self.entries.get(id) is Some(entry) {
+    entry.lasting = true
   }
 }
 
@@ -276,8 +332,7 @@ fn WebGpuBackend::dispatch(
     Transpose(perm) => one(self.transpose(xs[0], perm))
     BroadcastTo(shape) => {
       guard size_of(shape) > 0 else { return None }
-      let strides = @kernel.broadcast_strides(xs[0].shape, shape)
-      one(self.strided(xs[0], shape, strides, 0))
+      one(self.broadcast(xs[0], shape))
     }
     Slice(begin~, size~) => {
       guard size_of(size) > 0 else { return None }

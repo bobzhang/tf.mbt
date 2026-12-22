@@ -10,15 +10,33 @@ import {
 // Errors
 
 // Types and methods
+pub struct Counters {
+  jobs : Int32
+  submissions : Int32
+  shaders : Int32
+  reads : Int32
+  blocking_reads : Int32
+  bytes : Double
+  peak_bytes : Double
+}
+
 #external
 pub type Device
 pub async fn Device::request() -> Self?
 
+pub struct ShaderTime {
+  name : String
+  jobs : Int32
+  milliseconds : Double
+}
+
 type WebGpuBackend
+pub fn WebGpuBackend::counters(Self) -> Counters
 pub async fn WebGpuBackend::create() -> Self?
 pub fn WebGpuBackend::errors(Self) -> Array[String]
 pub fn WebGpuBackend::fallbacks(Self) -> Map[String, Int32]
 pub fn WebGpuBackend::from_device(Device, forward_small? : Bool) -> Self
+pub async fn WebGpuBackend::profile(Self, async () -> Unit) -> Array[ShaderTime]
 pub impl @kernel.Backend for WebGpuBackend
 
 // Type aliases

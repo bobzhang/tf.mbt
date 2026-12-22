@@ -38,8 +38,14 @@ priv struct Job {
   params : Array[(String, Param)]
   /// Inputs and outputs are bound as arrays of `vec4`.
   vec4 : Bool
+  /// The names of single inputs or outputs that are bound this way
+  wide : Array[String]
   /// Elements of the output are atomic `u32` values.
   atomics : Bool
+  /// Plans to compute on the way, which bring their own inputs and parameters
+  fused : Fused?
+  /// Available as `r1`, `r2`, ...
+  more_outputs : Array[Entry]
 }
 
 ///|
@@ -50,7 +56,16 @@ fn job(
   vec4~ : Bool = false,
   atomics~ : Bool = false,
 ) -> Job {
-  { name, inputs, params, vec4, atomics, }
+  {
+    name,
+    inputs,
+    params,
+    vec4,
+    wide: [],
+    atomics,
+    fused: None,
+    more_outputs: [],
+  }
 }
 
 ///|
@@ -60,6 +75,9 @@ fn Job::key(self : Job, out : DType) -> String {
   if self.vec4 {
     key <+ "|vec4"
   }
+  for name in self.wide {
+    key <+ "|wide \{name}"
+  }
   for input in self.inputs {
     key <+ "|\{input.0}:\{wgsl_type(input.1.dtype)}"
   }
@@ -67,45 +85,130 @@ fn Job::key(self : Job, out : DType) -> String {
   for param in self.params {
     key <+ "\{param.0},"
   }
+  if self.fused is Some(fused) {
+    key.write_string(fused.key())
+  }
   key.to_string()
+}
+
+///|
+fn Job::all_params(self : Job) -> Array[(String, Param)] {
+  match self.fused {
+    Some(fused) => [..self.params, ..fused.params()]
+    None => self.params
+  }
 }
 
 ///|
 fn Job::source(self : Job, out : DType, code : String) -> String {
   let s = StringBuilder()
   s <+ "struct Params {\n"
-  for param in self.params {
+  let params = self.all_params()
+  for param in params {
     let t = if param.1 is Int(_) { "i32" } else { "f32" }
     s <+ "  \{param.0}: \{t},\n"
   }
-  if self.params.is_empty() {
+  if params.is_empty() {
     s <+ "  unused: i32,\n"
   }
   s <+ "}\n@group(0) @binding(0) var<uniform> u: Params;\n"
-  let element = (dtype : DType) => {
+  let element = (name : String, dtype : DType) => {
     let t = wgsl_type(dtype)
-    if self.vec4 {
+    if self.vec4 || self.wide.contains(name) {
       "vec4<\{t}>"
     } else {
       t
     }
   }
-  for i, input in self.inputs {
-    let t = element(input.1.dtype)
+  let mut next = 1
+  let bind = (access : String, name : String, t : String) => {
     s <+
-      "@group(0) @binding(\{i + 1}) var<storage, read> \{input.0}: array<\{t}>;\n"
+      "@group(0) @binding(\{next}) var<storage, \{access}> \{name}: array<\{t}>;\n"
+    next += 1
   }
-  let t = if self.atomics { "atomic<u32>" } else { element(out) }
-  s <+
-    "@group(0) @binding(\{self.inputs.length() + 1}) var<storage, read_write> r: array<\{t}>;\n"
+  for input in self.inputs {
+    bind("read", input.0, element(input.0, input.1.dtype))
+  }
+  if self.fused is Some(fused) {
+    for i, b in fused.bindings {
+      let t = wgsl_type(b.entry.dtype)
+      bind("read", "b\{i}", if b.wide { "vec4<\{t}>" } else { t })
+    }
+  }
+  bind(
+    "read_write",
+    "r",
+    if self.atomics {
+      "atomic<u32>"
+    } else {
+      element("r", out)
+    },
+  )
+  for i, y in self.more_outputs {
+    bind("read_write", "r\{i + 1}", element("", y.dtype))
+  }
   s.write_string(PRELUDE)
+  if self.fused is Some(fused) {
+    s.write_string(fused.code())
+  }
   s.write_string(code)
   s.to_string()
 }
 
 ///|
-/// Runs the job with an explicit number of workgroups. `code` has to define `main`.
-/// `into` is an existing buffer to update instead of returning a new one.
+/// Runs the job with an explicit number of workgroups. `code` has to define `main`. The
+/// result goes to `out`, which must have memory on the GPU.
+fn WebGpuBackend::submit_to(
+  self : WebGpuBackend,
+  job : Job,
+  out : Entry,
+  code : () -> String,
+  groups : (Int32, Int32, Int32),
+) -> Unit raise TfError {
+  let buffers = job.inputs.map(input => self.on_gpu(input.1))
+  if job.fused is Some(fused) {
+    for b in fused.bindings {
+      buffers.push(self.realize(b.entry))
+    }
+  }
+  let inputs = buffers.length()
+  buffers.push(out.gpu.unwrap())
+  for y in job.more_outputs {
+    buffers.push(y.gpu.unwrap())
+  }
+  let params = job.all_params()
+  let params = FixedArray::makei(params.length(), i => {
+    match params[i].1 {
+      Int(v) => v
+      Num(v) => Float::from_double(v).reinterpret_as_int()
+    }
+  })
+  self.gpu.run(
+    job.key(out.dtype),
+    () => job.source(out.dtype, code()),
+    "u" + "r".repeat(inputs) + "w".repeat(buffers.length() - inputs),
+    FixedArray::from_array(buffers),
+    params,
+    groups.0,
+    groups.1,
+    groups.2,
+  )
+}
+
+///|
+/// A tensor with memory for its elements.
+fn WebGpuBackend::output(
+  self : WebGpuBackend,
+  dtype : DType,
+  shape : Array[Int32],
+) -> Value {
+  let length = size_of(shape)
+  let gpu = self.gpu.alloc(length * 4)
+  { dtype, shape, data: self.add(Entry::new(dtype, length, gpu~)), }
+}
+
+///|
+/// Like `submit_to`, with a new tensor for the result.
 fn WebGpuBackend::submit(
   self : WebGpuBackend,
   job : Job,
@@ -113,39 +216,9 @@ fn WebGpuBackend::submit(
   shape : Array[Int32],
   code : () -> String,
   groups : (Int32, Int32, Int32),
-  into? : Value,
 ) -> Value raise TfError {
-  let buffers = job.inputs.map(input => self.on_gpu(input.1))
-  let length = size_of(shape)
-  let result = match into {
-    Some(v) => v
-    None => {
-      let data = self.add({
-        dtype: out,
-        length,
-        host: None,
-        gpu: Some(self.gpu.alloc(length * 4)),
-      })
-      { dtype: out, shape, data, }
-    }
-  }
-  buffers.push(self.on_gpu(result))
-  let params = FixedArray::makei(job.params.length(), i => {
-    match job.params[i].1 {
-      Int(v) => v
-      Num(v) => Float::from_double(v).reinterpret_as_int()
-    }
-  })
-  self.gpu.run(
-    job.key(out),
-    () => job.source(out, code()),
-    "u" + "r".repeat(job.inputs.length()) + "w",
-    FixedArray::from_array(buffers),
-    params,
-    groups.0,
-    groups.1,
-    groups.2,
-  )
+  let result = self.output(out, shape)
+  self.submit_to(job, self.entry(result.data), code, groups)
   result
 }
 
@@ -155,7 +228,8 @@ const MAX_GROUPS : Int32 = 65535
 
 ///|
 /// Runs `fn element(i: i32)`, which is part of `code`, for all `0 <= i < count`; by
-/// default for every output element.
+/// default for every output element. `into` is a tensor to update instead of making a
+/// new one.
 fn WebGpuBackend::each(
   self : WebGpuBackend,
   job : Job,
@@ -165,8 +239,27 @@ fn WebGpuBackend::each(
   count? : Int32,
   into? : Value,
 ) -> Value raise TfError {
-  let n = count.unwrap_or(size_of(shape))
-  let n = if job.vec4 { (n + 3) / 4 } else { n }
+  let result = match into {
+    Some(v) => {
+      self.on_gpu(v) |> ignore
+      v
+    }
+    None => self.output(out, shape)
+  }
+  let count = count.unwrap_or(size_of(shape))
+  self.each_of(job, self.entry(result.data), count, code)
+  result
+}
+
+///|
+fn WebGpuBackend::each_of(
+  self : WebGpuBackend,
+  job : Job,
+  out : Entry,
+  count : Int32,
+  code : () -> String,
+) -> Unit raise TfError {
+  let n = if job.vec4 { (count + 3) / 4 } else { count }
   let groups = (n + 63) / 64
   // Split into several rows if there are too many workgroups for one.
   let rows = (groups + MAX_GROUPS - 1) / MAX_GROUPS
@@ -181,80 +274,13 @@ fn WebGpuBackend::each(
     #|  let i = i32(id.y) * u.row + i32(id.x);
     #|  if (i < u.invocations) { element(i); }
     #|}
-  self.submit(
-    job,
-    out,
-    shape,
-    () => code() + "\n" + main,
-    (row, rows, 1),
-    into?,
-  )
+  self.submit_to(job, out, () => code() + "\n" + main, (row, rows, 1))
 }
 
 ///|
 /// Uniform parameters `prefix0`, `prefix1`, ...
 fn numbered(prefix : String, values : Array[Int32]) -> Array[(String, Param)] {
   values.mapi((i, v) => ("\{prefix}\{i}", Param::Int(v)))
-}
-
-///|
-/// Code that splits the flat index `i` into coordinates `c0`, `c1`, ... given the
-/// output strides `o0`, `o1`, ...
-fn coordinates(rank : Int32) -> String {
-  let s = StringBuilder()
-  s <+ "  var rest = i;\n"
-  for d in 0..<rank {
-    s <+ "  let c\{d} = rest / u.o\{d}; rest -= c\{d} * u.o\{d};\n"
-  }
-  s.to_string()
-}
-
-///|
-/// `c0 * u.s0 + c1 * u.s1 + ...`
-fn dot_strides(prefix : String, rank : Int32) -> String {
-  if rank == 0 {
-    "0"
-  } else {
-    Array::makei(rank, d => "c\{d} * u.\{prefix}\{d}").join(" + ")
-  }
-}
-
-///|
-/// Joins dimensions that are adjacent in the output and in all inputs, and drops those
-/// of size 1. `strides` has the strides of every input. Fewer dimensions need fewer
-/// divisions, and fewer different shaders.
-fn merge_dims(
-  shape : Array[Int32],
-  strides : Array[Array[Int32]],
-) -> (Array[Int32], Array[Array[Int32]]) {
-  let sizes = []
-  let merged = strides.map(_ => [])
-  for d, n in shape {
-    if n == 1 {
-      continue
-    }
-    let last = sizes.length() - 1
-    if last >= 0 {
-      let mut adjacent = true
-      for k, s in strides {
-        if merged[k][last] != s[d] * n {
-          adjacent = false
-        }
-      }
-      if adjacent {
-        sizes[last] *= n
-        for k, s in strides {
-          merged[k][last] = s[d]
-        }
-        continue
-      }
-    }
-    sizes.push(n)
-    for k, s in strides {
-      merged[k].push(s[d])
-    }
-  }
-  (sizes, merged)
 }
 
 ///|

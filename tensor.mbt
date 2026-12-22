@@ -452,6 +452,9 @@ pub fn Variable::assign(self : Variable, value : Tensor) -> Unit raise TfError {
   let next = untracked_copy(value)
   self.current.dispose()
   self.current = next
+  if engine.backends.get(next.store.backend) is Some((backend, _)) {
+    backend.settle(next.store.data)
+  }
 }
 
 ///|

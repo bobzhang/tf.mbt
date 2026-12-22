@@ -278,6 +278,7 @@ pub fn Tensor::dispose(Self) -> Unit
 pub fn[B : Operand] Tensor::div(Self, B) -> Self raise @kernel.TfError
 pub fn[B : Operand] Tensor::div_no_nan(Self, B) -> Self raise @kernel.TfError
 pub fn Tensor::dot(Self, Self) -> Self raise @kernel.TfError
+pub async fn Tensor::draw_directly(Self, @kernel.Canvas, alpha? : Double) -> Bool
 pub fn Tensor::dropout(Self, Double, noise_shape? : Array[Int32], seed? : Int32) -> Self raise @kernel.TfError
 pub fn Tensor::elu(Self) -> Self raise @kernel.TfError
 pub fn[B : Operand] Tensor::equal(Self, B) -> Self raise @kernel.TfError

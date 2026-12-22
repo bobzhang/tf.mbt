@@ -23,17 +23,30 @@ fn WebGpuBackend::reduce_block(
     let chunks = (m + REDUCE_STEP - 1) / REDUCE_STEP
     // Conversions are only needed once.
     let from = x.dtype
+    // The first pass can compute its input on the way.
+    let fused = if first { self.inline(x) } else { None }
     let params : Array[(String, Param)] = [
       ("m", Int(m)),
       ("chunks", Int(chunks)),
       ("inner", Int(inner)),
     ]
-    let j = job(
-      "reduce.\{name}.\{from.name()}.\{out.name()}",
-      [("x", x)],
-      params,
-    )
+    let j = {
+      ..job(
+        "reduce.\{name}.\{from.name()}.\{out.name()}",
+        if fused is None {
+          [("x", x)]
+        } else {
+          []
+        },
+        params,
+      ),
+      fused,
+    }
     let y = self.each(j, out, [outer, chunks, inner], () => {
+      let read = match fused {
+        Some(f) => "compute(at); let v = v\{f.terms.length() - 1};"
+        None => "let v = x[at];"
+      }
       let truth = if from == F32 { "\{t}(v != 0.0)" } else { "\{t}(v != 0)" }
       let (value, combine) = match op {
         Sum | Mean => ("\{t}(v)", "acc += w;")
@@ -52,7 +65,7 @@ fn WebGpuBackend::reduce_block(
         combine
       }
       (
-        $|fn value(at: i32) -> \{t} { let v = x[at]; return \{value}; }
+        $|fn value(at: i32) -> \{t} { \{read} return \{value}; }
         $|fn element(i: i32) {
         $|  let j = i % u.inner;
         $|  let chunk = (i / u.inner) % u.chunks;
@@ -132,16 +145,10 @@ fn WebGpuBackend::reduce(
   let result = @kernel.reduced_shape(x.shape, axes, false)
   if op is Mean {
     let count = axes.fold(init=1, (n, d) => n * x.shape[d])
-    let j = job(
-      "scale",
-      [("x", current)],
-      [("scale", Num(1.0 / count.to_double()))],
-      vec4=true,
-    )
-    let y = self.each(j, F32, result, () => {
-      "fn element(i: i32) { r[i] = x[i] * u.scale; }"
-    })
+    let scale = self.number(1.0 / count.to_double())
+    let y = self.binary(Mul, current, scale).unwrap()
     self.drop(current)
+    self.drop(scale)
     current = y
   }
   Some({ ..current, shape: result, })
@@ -253,6 +260,13 @@ fn WebGpuBackend::cumulate(
 }
 
 ///|
+/// A scalar.
+fn WebGpuBackend::number(self : WebGpuBackend, value : Double) -> Value {
+  let buffer = @kernel.Buffer::filled(F32, 1, value)
+  { dtype: F32, shape: [], data: self.add_host(buffer), }
+}
+
+///|
 fn WebGpuBackend::softmax(
   self : WebGpuBackend,
   x : Value,
@@ -260,33 +274,23 @@ fn WebGpuBackend::softmax(
 ) -> Value raise TfError {
   let m = last_dim(x.shape)
   let rows = size_of(x.shape) / m
-  let params : Array[(String, Param)] = [("m", Int(m))]
+  let flat = { ..x, shape: [rows, m], }
+  let column = (v : Value) => { ..v, shape: [rows, 1], }
   // Subtracting the maximum keeps the exponentials finite.
   let highest = self.reduce_block(Max, x, rows, m, 1, F32)
-  let powers = self.each(
-    job("softmax.exp", [("x", x), ("h", highest)], params),
-    F32,
-    x.shape,
-    () => "fn element(i: i32) { r[i] = exp(x[i] - h[i / u.m]); }",
-  )
+  let shifted = self.binary(Sub, flat, column(highest)).unwrap()
+  let powers = self.unary(Exp, shifted).unwrap()
   let sums = self.reduce_block(Sum, powers, rows, m, 1, F32)
+  let temporary = [highest, shifted, powers, sums]
   let result = if log {
-    self.each(
-      job("softmax.log", [("x", x), ("h", highest), ("s", sums)], params),
-      F32,
-      x.shape,
-      () => "fn element(i: i32) { r[i] = x[i] - h[i / u.m] - log(s[i / u.m]); }",
-    )
+    let logs = self.unary(Log, sums).unwrap()
+    temporary.push(logs)
+    self.binary(Sub, shifted, column(logs)).unwrap()
   } else {
-    self.each(
-      job("softmax.divide", [("x", powers), ("s", sums)], params),
-      F32,
-      x.shape,
-      () => "fn element(i: i32) { r[i] = x[i] / s[i / u.m]; }",
-    )
+    self.binary(RealDiv, powers, column(sums)).unwrap()
   }
-  self.drop(highest)
-  self.drop(powers)
-  self.drop(sums)
-  result
+  for v in temporary {
+    self.drop(v)
+  }
+  { ..result, shape: x.shape, }
 }

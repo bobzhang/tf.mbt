@@ -133,7 +133,8 @@ test "transformer in a model" {
   let target = u([8, 4, 2], 2)
   let history = model.fit(inputs, target, epochs=40, shuffle=false)
   let losses = history.values["loss"]
-  assert_true(losses[39] < 0.5 * losses[0])
+  // The weights are random. Usually 0.3 remains, and once in 150 runs more than 0.5.
+  assert_true(losses[39] < 0.7 * losses[0])
   // Two accumulators for each weight, and the three tensors made here.
   assert_eq(
     @tf.memory().num_tensors - before,

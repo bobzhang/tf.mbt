@@ -19,6 +19,8 @@ pub async fn microphone(sample_rate? : Double, fft_size? : Int32, columns? : Int
 
 pub fn model_files(Array[File]) -> @io.Files raise @kernel.TfError
 
+pub async fn next_frame() -> Unit
+
 pub async fn webcam(video_id? : String, size? : (Int32, Int32), center_crop? : Bool, facing? : Facing, device_id? : String) -> Webcam
 
 // Errors

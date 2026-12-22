@@ -1,0 +1,15 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/examples/automaton"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Automaton
+
+type Trainer
+
+// Type aliases
+
+// Traits

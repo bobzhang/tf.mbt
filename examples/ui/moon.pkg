@@ -1,0 +1,6 @@
+import {
+  "bobzhang/tf/webgpu",
+  "moonbitlang/core/math",
+}
+
+supported_targets = "js"

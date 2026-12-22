@@ -41,12 +41,14 @@ extern "js" fn request_device() -> @js_async.Promise[Device] =
   #|    powerPreference: 'high-performance',
   #|  });
   #|  if (!adapter) return null;
-  #|  // The defaults allow buffers of just 128 MB.
+  #|  // The defaults allow buffers of just 128 MB, and 8 of them at a time.
   #|  const requiredLimits = {};
-  #|  for (const name of ['maxStorageBufferBindingSize', 'maxBufferSize']) {
+  #|  for (const name of ['maxStorageBufferBindingSize', 'maxBufferSize', 'maxStorageBuffersPerShaderStage']) {
   #|    requiredLimits[name] = adapter.limits[name];
   #|  }
-  #|  return await adapter.requestDevice({ requiredLimits });
+  #|  // For `profile`
+  #|  const requiredFeatures = ['timestamp-query'].filter((f) => adapter.features.has(f));
+  #|  return await adapter.requestDevice({ requiredLimits, requiredFeatures });
   #|}
 
 ///|
@@ -77,6 +79,10 @@ extern "js" fn Gpu::new(device : Device) -> Gpu =
   #|  let encoder = null;
   #|  let pass = null;
   #|  let jobs = 0;
+  #|  const counters = { jobs: 0, submissions: 0, shaders: 0, reads: 0, blockingReads: 0, bytes: 0, peakBytes: 0 };
+  #|  // While profiling: the times of all jobs, two for each, and the names of the jobs.
+  #|  const MAX_TIMES = 4096;
+  #|  let profile = null;
   #|  // Buffers used by jobs that are recorded but not submitted.
   #|  let pending = new Set();
   #|
@@ -87,6 +93,7 @@ extern "js" fn Gpu::new(device : Device) -> Gpu =
   #|    endPass();
   #|    if (paramsUsed > 0) device.queue.writeBuffer(params, 0, paramsHost, 0, paramsUsed);
   #|    device.queue.submit([encoder.finish()]);
+  #|    counters.submissions++;
   #|    encoder = null;
   #|    jobs = 0;
   #|    paramsUsed = 0;
@@ -105,11 +112,14 @@ extern "js" fn Gpu::new(device : Device) -> Gpu =
   #|      pooled -= size;
   #|      return free.pop();
   #|    }
+  #|    counters.bytes += size;
+  #|    counters.peakBytes = Math.max(counters.peakBytes, counters.bytes);
   #|    return device.createBuffer({ size, usage: STORAGE });
   #|  };
   #|  const release = (buffer) => {
   #|    if (pooled + buffer.size > MAX_POOLED) {
   #|      if (pending.has(buffer)) flush();
+  #|      counters.bytes -= buffer.size;
   #|      buffer.destroy();
   #|      return;
   #|    }
@@ -142,9 +152,14 @@ extern "js" fn Gpu::new(device : Device) -> Gpu =
   #|        compute: { module: device.createShaderModule({ code, label: key }), entryPoint: 'main' },
   #|      });
   #|      pipeline.source = code;
+  #|      counters.shaders++;
   #|      pipelines.set(key, pipeline);
   #|    } else if (globalThis.tfCheckShaders && pipeline.source !== source()) {
   #|      errors.push(`Two different shaders share the key ${key}`);
+  #|    }
+  #|    if (profile && profile.names.length % (MAX_TIMES / 2) === 0) {
+  #|      flush();
+  #|      profile.sets.push(device.createQuerySet({ type: 'timestamp', count: MAX_TIMES }));
   #|    }
   #|    const bytes = Math.max(16, Math.ceil(values.length / 4) * 16);
   #|    if (paramsUsed + bytes > UNIFORM_BYTES) flush();
@@ -157,10 +172,21 @@ extern "js" fn Gpu::new(device : Device) -> Gpu =
   #|      entries.push({ binding: i + 1, resource: { buffer } });
   #|    });
   #|    const group = device.createBindGroup({ layout: layout.group, entries });
+  #|    if (profile) {
+  #|      // Times can only be taken between passes.
+  #|      endPass();
+  #|      const at = profile.names.length % (MAX_TIMES / 2) * 2;
+  #|      const querySet = profile.sets.at(-1);
+  #|      profile.names.push(key);
+  #|      pass = ready().beginComputePass({
+  #|        timestampWrites: { querySet, beginningOfPassWriteIndex: at, endOfPassWriteIndex: at + 1 },
+  #|      });
+  #|    }
   #|    pass ??= ready().beginComputePass();
   #|    pass.setPipeline(pipeline);
   #|    pass.setBindGroup(0, group);
   #|    pass.dispatchWorkgroups(x, y, z);
+  #|    counters.jobs++;
   #|    if (++jobs >= BATCH) flush();
   #|  };
   #|  const write = (buffer, data) => {
@@ -169,6 +195,7 @@ extern "js" fn Gpu::new(device : Device) -> Gpu =
   #|    device.queue.writeBuffer(buffer, 0, data);
   #|  };
   #|  const read = async (buffer, bytes) => {
+  #|    counters.reads++;
   #|    const staging = device.createBuffer({
   #|      size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
   #|    });
@@ -190,6 +217,7 @@ extern "js" fn Gpu::new(device : Device) -> Gpu =
   #|    if (typeof OffscreenCanvas === 'undefined') {
   #|      throw new Error('This environment can only read GPU data asynchronously');
   #|    }
+  #|    counters.blockingReads++;
   #|    canvases ??= {
   #|      host: new OffscreenCanvas(SIDE, SIDE).getContext('2d', { willReadFrequently: true }),
   #|      gpu: ['opaque', 'premultiplied'].map((alphaMode) => {
@@ -236,7 +264,83 @@ extern "js" fn Gpu::new(device : Device) -> Gpu =
   #|    }
   #|    return result.buffer;
   #|  };
-  #|  return { alloc, release, write, run, read, readSync, flush, errors };
+  #|
+  #|  // Shows packed pixels, with `stride` of them in a row, on a canvas with a 2D context.
+  #|  // The pixels go to a canvas of our own first, because a canvas belongs to one kind of
+  #|  // context forever, and pages usually want to draw other things as well.
+  #|  const drawFormat = navigator.gpu?.getPreferredCanvasFormat?.() ?? 'rgba8unorm';
+  #|  let screen = null;
+  #|  const frames = [];
+  #|  const draw = async (buffer, canvas, width, height, stride) => {
+  #|    const most = device.limits.maxTextureDimension2D;
+  #|    if (typeof OffscreenCanvas === 'undefined' || width > most || height > most) return false;
+  #|    const target = canvas.getContext('2d');
+  #|    if (!target) return false;
+  #|    if (screen?.canvas.width !== width || screen.canvas.height !== height) {
+  #|      screen = new OffscreenCanvas(width, height).getContext('webgpu');
+  #|      screen.configure({
+  #|        device, format: drawFormat, usage: GPUTextureUsage.COPY_DST, alphaMode: 'premultiplied',
+  #|      });
+  #|    }
+  #|    endPass();
+  #|    ready().copyBufferToTexture(
+  #|      { buffer, bytesPerRow: stride * 4 }, { texture: screen.getCurrentTexture() }, { width, height },
+  #|    );
+  #|    flush();
+  #|    if (canvas.width !== width || canvas.height !== height) {
+  #|      canvas.width = width;
+  #|      canvas.height = height;
+  #|    }
+  #|    target.save();
+  #|    target.resetTransform();
+  #|    target.globalAlpha = 1;
+  #|    // Replaces what was there, also where the picture is transparent.
+  #|    target.globalCompositeOperation = 'copy';
+  #|    target.filter = 'none';
+  #|    target.drawImage(screen.canvas, 0, 0);
+  #|    target.restore();
+  #|    // Do not get further ahead of the GPU than one picture.
+  #|    frames.push(device.queue.onSubmittedWorkDone());
+  #|    if (frames.length > 1) await frames.shift();
+  #|    return true;
+  #|  };
+  #|
+  #|  const startProfile = () => {
+  #|    if (!device.features.has('timestamp-query')) return false;
+  #|    flush();
+  #|    profile = { names: [], sets: [] };
+  #|    return true;
+  #|  };
+  #|  // The name and duration in milliseconds of every job since `startProfile`.
+  #|  const endProfile = async () => {
+  #|    const { names, sets } = profile;
+  #|    profile = null;
+  #|    const times = [];
+  #|    for (const set of sets) {
+  #|      const bytes = MAX_TIMES * 8;
+  #|      const buffer = device.createBuffer({
+  #|        size: bytes, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC,
+  #|      });
+  #|      endPass();
+  #|      ready().resolveQuerySet(set, 0, MAX_TIMES, buffer, 0);
+  #|      const stamps = new BigUint64Array(await read(buffer, bytes));
+  #|      for (let i = 0; i < MAX_TIMES && times.length < names.length; i += 2) {
+  #|        times.push(Math.max(0, Number(stamps[i + 1] - stamps[i]) / 1e6));
+  #|      }
+  #|      buffer.destroy();
+  #|      set.destroy();
+  #|    }
+  #|    return [names, times];
+  #|  };
+  #|  const cancelProfile = () => {
+  #|    flush();
+  #|    profile.sets.forEach((set) => set.destroy());
+  #|    profile = null;
+  #|  };
+  #|  return {
+  #|    alloc, release, write, run, read, readSync, draw, blueFirst: drawFormat === 'bgra8unorm', flush, errors, counters, startProfile, endProfile,
+  #|    cancelProfile, maxBuffers: device.limits.maxStorageBuffersPerShaderStage,
+  #|  };
   #|}
 
 ///|
@@ -377,3 +481,71 @@ async fn Gpu::read(
 ) -> Buffer {
   decode(self.read_promise(buffer, length * 4).wait(), dtype)
 }
+
+///|
+/// How many buffers a shader can use, apart from the parameters.
+extern "js" fn Gpu::max_buffers(self : Gpu) -> Int32 =
+  #|(gpu) => gpu.maxBuffers
+
+///|
+extern "js" fn Gpu::counter(self : Gpu, name : String) -> Double =
+  #|(gpu, name) => gpu.counters[name]
+
+///|
+extern "js" fn Gpu::start_profile(self : Gpu) -> Bool =
+  #|(gpu) => gpu.startProfile()
+
+///|
+extern "js" fn Gpu::cancel_profile(self : Gpu) -> Unit =
+  #|(gpu) => gpu.cancelProfile()
+
+///|
+#external
+priv type JsTimes
+
+///|
+extern "js" fn Gpu::end_profile(self : Gpu) -> @js_async.Promise[JsTimes] =
+  #|(gpu) => gpu.endProfile()
+
+///|
+extern "js" fn JsTimes::names(self : JsTimes) -> FixedArray[String] =
+  #|(times) => times[0]
+
+///|
+extern "js" fn JsTimes::milliseconds(self : JsTimes) -> FixedArray[Double] =
+  #|(times) => times[1]
+
+///|
+/// The name and duration of all jobs since `start_profile`.
+async fn Gpu::times(self : Gpu) -> (FixedArray[String], FixedArray[Double]) {
+  let times = self.end_profile().wait()
+  (times.names(), times.milliseconds())
+}
+
+///|
+extern "js" fn Gpu::draw_promise(
+  self : Gpu,
+  buffer : GpuBuffer,
+  canvas : Canvas,
+  width : Int32,
+  height : Int32,
+  stride : Int32,
+) -> @js_async.Promise[Bool] =
+  #|(gpu, buffer, canvas, width, height, stride) => gpu.draw(buffer, canvas, width, height, stride)
+
+///|
+async fn Gpu::draw(
+  self : Gpu,
+  buffer : GpuBuffer,
+  canvas : Canvas,
+  width~ : Int32,
+  height~ : Int32,
+  stride~ : Int32,
+) -> Bool {
+  self.draw_promise(buffer, canvas, width, height, stride).wait()
+}
+
+///|
+/// Whether `draw` expects the colors in the order blue, green, red.
+extern "js" fn Gpu::blue_first(self : Gpu) -> Bool =
+  #|(gpu) => gpu.blueFirst

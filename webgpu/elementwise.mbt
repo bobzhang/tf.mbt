@@ -1,26 +1,6 @@
-// Element-wise shaders are written for a type `T`, which is `f32` (or `i32`) when the
-// arguments have to be looked up one by one, and a vector of four otherwise.
-
-///|
-/// Declares `T` and helpers that work on both scalars and vectors.
-fn element_types(dtype : DType, vec4 : Bool) -> String {
-  let t = wgsl_type(dtype)
-  let (wrap, all) = if vec4 {
-    ((t : String) => "vec4<\{t}>", "vec4<bool>")
-  } else {
-    ((t : String) => t, "bool")
-  }
-  (
-    $|alias T = \{wrap(t)};
-    $|alias F = \{wrap("f32")};
-    $|alias I = \{wrap("i32")};
-    $|alias U = \{wrap("u32")};
-    $|alias B = \{all};
-    $|fn nans(x: F) -> B { return (bitcast<U>(x) & U(0x7fffffffu)) > U(0x7f800000u); }
-    $|fn infs(x: F) -> B { return (bitcast<U>(x) & U(0x7fffffffu)) == U(0x7f800000u); }
-    $|
-  )
-}
+// Element-wise operations are functions in the language of shaders. They are written for
+// types `F` and `I`, which are `f32` and `i32` or vectors of four of them, see `aliases`.
+// Fusion puts them together.
 
 ///|
 /// Accurate versions of functions that are unreliable for small or large arguments.
@@ -38,7 +18,8 @@ const FLOAT_FUNCTIONS : String =
   #|
 
 ///|
-/// The body of `fn f(x: T) -> R` for float arguments that are not NaN.
+/// The body of a function of `x` for floats that are not NaN. `a` and `b` are the options
+/// of the operation.
 fn float_unary(op : UnaryOp) -> String {
   match op {
     Abs => "return abs(x);"
@@ -122,9 +103,9 @@ fn float_unary(op : UnaryOp) -> String {
     IsInf => "return select(I(0), I(1), infs(x));"
     IsNaN => "return select(I(0), I(1), nans(x));"
     LogicalNot => "return select(I(0), I(1), (x == F(0)) & !nans(x));"
-    Step(_) => "return select(F(u.a), F(1), x > F(0));"
-    LeakyRelu(_) => "return select(x, F(u.a) * x, x < F(0));"
-    ClipByValue(_, _) => "return min(max(x, F(u.a)), F(u.b));"
+    Step(_) => "return select(a, F(1), x > F(0));"
+    LeakyRelu(_) => "return select(x, a * x, x < F(0));"
+    ClipByValue(_, _) => "return min(max(x, a), b);"
   }
 }
 
@@ -138,47 +119,95 @@ fn op_name(repr : String) -> String {
 }
 
 ///|
+fn UnaryOp::shader_name(self : UnaryOp) -> String {
+  match self {
+    // The most frequent ones, for which speed matters
+    Neg => "Neg"
+    Relu => "Relu"
+    Square => "Square"
+    Sqrt => "Sqrt"
+    Exp => "Exp"
+    Step(_) => "Step"
+    ClipByValue(_, _) => "ClipByValue"
+    LeakyRelu(_) => "LeakyRelu"
+    _ => op_name(Repr(self).to_string())
+  }
+}
+
+///|
+fn BinaryOp::shader_name(self : BinaryOp) -> String {
+  match self {
+    Add => "Add"
+    Sub => "Sub"
+    Mul => "Mul"
+    RealDiv => "RealDiv"
+    _ => op_name(Repr(self).to_string())
+  }
+}
+
+///|
+/// Whether the number is an integer that shaders get without rounding.
+fn is_exact(x : Double) -> Bool {
+  x.floor() == x && x.abs() <= 16777216
+}
+
+///|
 fn WebGpuBackend::unary(
   self : WebGpuBackend,
   op : UnaryOp,
   x : Value,
 ) -> Value? raise TfError {
-  let (out, body) = match (x.dtype, op) {
-    (F32, IsFinite | IsInf | IsNaN | LogicalNot) =>
-      (DType::Bool, float_unary(op))
-    // NaN has no sign.
-    (F32, Sign) => (F32, "return select(sign(x), F(0), nans(x));")
-    (F32, _) => (F32, float_unary(op))
-    (I32 | Bool, LogicalNot) => (Bool, "return select(I(0), I(1), x == I(0));")
-    (I32, Abs) => (I32, "return abs(x);")
-    (I32, Neg) => (I32, "return -x;")
-    (I32, Relu) => (I32, "return max(x, I(0));")
-    (I32, Sign) => (I32, "return sign(x);")
-    (I32, Square) => (I32, "return x * x;")
-    (I32, Ceil | Floor | Round) => (I32, "return x;")
+  let is_float = x.dtype == F32
+  let out = match (x.dtype, op) {
+    (F32, IsFinite | IsInf | IsNaN | LogicalNot) => DType::Bool
+    (F32, _) => F32
+    (I32 | Bool, LogicalNot) => Bool
+    (I32, Abs | Neg | Relu | Relu6 | Sign | Square | Ceil | Floor | Round) =>
+      I32
+    (I32, Step(alpha)) if is_exact(alpha) => I32
+    (I32, ClipByValue(lo, hi)) if is_exact(lo) && is_exact(hi) => I32
     // The others are rounded in ways that are easier to match on the CPU.
     _ => return None
   }
-  let params : Array[(String, Param)] = match op {
-    Step(alpha) | LeakyRelu(alpha) => [("a", Num(alpha))]
-    ClipByValue(lo, hi) => [("a", Num(lo)), ("b", Num(hi))]
+  let body = () => {
+    match op {
+      // NaN has no sign.
+      Sign if is_float => "return select(sign(x), F(0), nans(x));"
+      LogicalNot if !is_float => "return select(I(0), I(1), x == I(0));"
+      Ceil | Floor | Round if !is_float => "return x;"
+      Relu if !is_float => "return max(x, I(0));"
+      Relu6 if !is_float => "return clamp(x, I(0), I(6));"
+      Step(_) if !is_float => "return select(I(a), I(1), x > I(0));"
+      ClipByValue(_, _) if !is_float => "return clamp(x, I(a), I(b));"
+      _ => float_unary(op)
+    }
+  }
+  let numbers = match op {
+    Step(alpha) | LeakyRelu(alpha) => [alpha]
+    ClipByValue(lo, hi) => [lo, hi]
     _ => []
   }
-  let keeps_nan = x.dtype == F32 && out == F32 && !(op is Sign)
-  let name = "unary.\{op_name(Repr(op).to_string())}"
-  let j = job(name, [("x", x)], params, vec4=true)
-  let code = () => {
-    let result = if out == F32 { "F" } else { "I" }
-    let functions = if x.dtype == F32 { FLOAT_FUNCTIONS } else { "" }
-    let value = if keeps_nan { "select(f(v), v, nans(v))" } else { "f(v)" }
-    (
-      $|\{element_types(x.dtype, true)}\{functions}fn f(x: T) -> \{result} {
-      $|\{body}
-      $|}
-      $|fn element(i: i32) { let v = x[i]; r[i] = \{value}; }
-    )
-  }
-  Some(self.each(j, out, x.shape, code))
+  let name = op.shader_name() + (if is_float { "_f" } else { "_i" })
+  let keeps_nan = is_float && out == F32 && !(op is Sign)
+  Some(self.call({ name, numbers, keeps_nan, body, }, out, x.shape, [x]))
+}
+
+///|
+fn simple(name : String, body : () -> String) -> Function {
+  { name, numbers: [], keeps_nan: false, body, }
+}
+
+///|
+/// The plan to apply a function to every element.
+fn WebGpuBackend::call(
+  self : WebGpuBackend,
+  f : Function,
+  out : DType,
+  shape : Array[Int32],
+  xs : Array[Value],
+) -> Value raise TfError {
+  let operands = xs.map(x => self.operand(x, shape))
+  self.plan(out, shape, Call(f), operands)
 }
 
 ///|
@@ -187,28 +216,16 @@ fn WebGpuBackend::cast(
   x : Value,
   dtype : DType,
 ) -> Value? raise TfError {
-  let value = match (x.dtype, dtype) {
-    (F32, I32) => "vec4<i32>(v)"
-    (I32 | Bool, F32) => "vec4<f32>(v)"
-    (F32, Bool) =>
-      "select(vec4<i32>(0), vec4<i32>(1), (v != vec4<f32>(0)) | ((bitcast<vec4<u32>>(v) & vec4<u32>(0x7fffffffu)) > vec4<u32>(0x7f800000u)))"
-    (I32, Bool) => "select(vec4<i32>(0), vec4<i32>(1), v != vec4<i32>(0))"
-    (a, b) if wgsl_type(a) == wgsl_type(b) &&
-      a is (F32 | I32 | Bool) &&
-      b is (F32 | I32) => "v"
+  let body = match (x.dtype, dtype) {
+    (F32, I32) => "return I(x);"
+    (I32 | Bool, F32) => "return F(x);"
+    (F32, Bool) => "return select(I(0), I(1), (x != F(0)) | nans(x));"
+    (I32, Bool) => "return select(I(0), I(1), x != I(0));"
+    (F32, F32) | (I32 | Bool, I32) => "return x;"
     _ => return None
   }
-  let j = job(
-    "cast.\{x.dtype.name()}.\{dtype.name()}",
-    [("x", x)],
-    [],
-    vec4=true,
-  )
-  Some(
-    self.each(j, dtype, x.shape, () => {
-      "fn element(i: i32) { let v = x[i]; r[i] = \{value}; }"
-    }),
-  )
+  let name = "Cast_\{x.dtype.name()}_\{dtype.name()}"
+  Some(self.call(simple(name, () => body), dtype, x.shape, [x]))
 }
 
 ///|
@@ -218,15 +235,15 @@ fn WebGpuBackend::select(
   a : Value,
   b : Value,
 ) -> Value raise TfError {
-  let j = job("select", [("c", condition), ("a", a), ("b", b)], [], vec4=true)
-  let zero = "vec4<\{wgsl_type(condition.dtype)}>(0)"
-  self.each(j, a.dtype, a.shape, () => {
-    "fn element(i: i32) { r[i] = select(b[i], a[i], c[i] != \{zero}); }"
-  })
+  let letter = (x : Value) => if x.dtype == F32 { "F" } else { "I" }
+  let zero = letter(condition)
+  let name = "Select_\{zero}\{letter(a)}"
+  let f = simple(name, () => "return select(c, b, a != \{zero}(0));")
+  self.call(f, a.dtype, a.shape, [condition, a, b])
 }
 
 ///|
-/// The body of `fn f(a: T, b: T) -> R`, and whether the result is a boolean.
+/// The body of a function of `a` and `b`, both of type `T`, and whether the result is a boolean.
 fn binary_body(op : BinaryOp, dtype : DType) -> (String, Bool)? {
   let is_float = dtype == F32
   // NaN is unordered, whatever the compiler assumes.
@@ -350,58 +367,15 @@ fn WebGpuBackend::binary(
     a.dtype
   }
   let shape = @kernel.broadcast_shape(a.shape, b.shape)
-  let (sizes, strides) = merge_dims(shape, [
-    @kernel.broadcast_strides(a.shape, shape),
-    @kernel.broadcast_strides(b.shape, shape),
-  ])
-  let name = "binary.\{op_name(Repr(op).to_string())}.\{a.dtype.name()}"
-  let header = (vec4 : Bool) => {
-    let result = if out == F32 { "F" } else { "I" }
-    (
-      $|\{element_types(a.dtype, vec4)}fn f(a: T, b: T) -> \{result} {
-      $|\{body}
-      $|}
-      $|
-    )
-  }
-  let inputs = [("x", a), ("y", b)]
-  // At most one of the arguments is a single number, all else is read in order.
-  if sizes.length() <= 1 {
-    let step = (k : Int32) => sizes.is_empty() || strides[k][0] == 1
-    let read = (name : String, k : Int32) => {
-      if step(k) {
-        "\{name}[i]"
-      } else {
-        "T(\{name}[0].x)"
-      }
-    }
-    let kind = "\{if step(0) { 1 } else { 0 }}\{if step(1) { 1 } else { 0 }}"
-    let j = job("\{name}.\{kind}", inputs, [], vec4=true)
-    return Some(
-      self.each(j, out, shape, () => {
-        "\{header(true)}fn element(i: i32) { r[i] = f(\{read("x", 0)}, \{read("y", 1)}); }"
-      }),
-    )
-  }
-  let rank = sizes.length()
-  let j = job(
-    "\{name}.rank\{rank}",
-    inputs,
-    [
-      ..numbered("o", @kernel.strides_of(sizes)),
-      ..numbered("s", strides[0]),
-      ..numbered("t", strides[1]),
-    ],
-  )
+  let letter = if a.dtype == F32 { "F" } else { "I" }
+  let name = "\{op.shader_name()}_\{letter}"
   Some(
-    self.each(j, out, shape, () => {
-      (
-        $|\{header(false)}fn element(i: i32) {
-        $|\{coordinates(rank)}
-        $|  r[i] = f(x[\{dot_strides("s", rank)}], y[\{dot_strides("t", rank)}]);
-        $|}
-      )
-    }),
+    self.call(
+      simple(name, () => body.replace_all(old="T(", new=letter + "(")),
+      out,
+      shape,
+      [a, b],
+    ),
   )
 }
 

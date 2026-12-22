@@ -1,41 +1,43 @@
 ///|
-/// Output element `(c0, c1, ...)` is input element `offset + c0 * strides[0] + ...`.
-fn WebGpuBackend::strided(
-  self : WebGpuBackend,
-  x : Value,
-  shape : Array[Int32],
-  strides : Array[Int32],
-  offset : Int32,
-) -> Value raise TfError {
-  let (sizes, merged) = merge_dims(shape, [strides])
-  let rank = sizes.length()
-  let j = job(
-    "strided\{rank}",
-    [("x", x)],
-    [
-      ..numbered("o", @kernel.strides_of(sizes)),
-      ..numbered("s", merged[0]),
-      ("offset", Int(offset)),
-    ],
-  )
-  self.each(j, x.dtype, shape, () => {
-    (
-      $|fn element(i: i32) {
-      $|\{coordinates(rank)}
-      $|  r[i] = x[u.offset + \{dot_strides("s", rank)}];
-      $|}
-    )
-  })
-}
-
-///|
 fn WebGpuBackend::transpose(
   self : WebGpuBackend,
   x : Value,
   perm : Array[Int32],
 ) -> Value raise TfError {
-  let strides = @kernel.strides_of(x.shape)
-  self.strided(x, perm.map(p => x.shape[p]), perm.map(p => strides[p]), 0)
+  let (from, view) = self.view_of(x)
+  let shape = perm.map(p => x.shape[p])
+  self.look(x.dtype, shape, from, {
+    ..view,
+    shape,
+    strides: perm.map(p => view.strides[p]),
+    bounds: perm.map(p => view.bounds[p]),
+  })
+}
+
+///|
+fn WebGpuBackend::broadcast(
+  self : WebGpuBackend,
+  x : Value,
+  shape : Array[Int32],
+) -> Value raise TfError {
+  let (from, view) = self.view_of(x)
+  let new = shape.length() - x.shape.length()
+  let strides = []
+  let bounds = []
+  for d, n in shape {
+    if d < new {
+      strides.push(0)
+      bounds.push((0, n))
+    } else if x.shape[d - new] == n {
+      strides.push(view.strides[d - new])
+      bounds.push(view.bounds[d - new])
+    } else {
+      // All get the element at 0, which may be outside.
+      strides.push(0)
+      bounds.push((0, if view.is_inside(d - new) { n } else { 0 }))
+    }
+  }
+  self.look(x.dtype, shape, from, { ..view, shape, strides, bounds, })
 }
 
 ///|
@@ -45,12 +47,13 @@ fn WebGpuBackend::slice(
   begin : Array[Int32],
   size : Array[Int32],
 ) -> Value raise TfError {
-  let strides = @kernel.strides_of(x.shape)
-  let mut offset = 0
+  let (from, view) = self.view_of(x)
+  let mut offset = view.offset
   for d, b in begin {
-    offset += b * strides[d]
+    offset += b * view.strides[d]
   }
-  self.strided(x, size, strides, offset)
+  let bounds = view.bounds.mapi((d, b) => (b.0 - begin[d], b.1 - begin[d]))
+  self.look(x.dtype, size, from, { ..view, shape: size, offset, bounds, })
 }
 
 ///|
@@ -59,13 +62,17 @@ fn WebGpuBackend::reverse(
   x : Value,
   axes : Array[Int32],
 ) -> Value raise TfError {
-  let strides = @kernel.strides_of(x.shape)
-  let mut offset = 0
+  let (from, view) = self.view_of(x)
+  let strides = view.strides.copy()
+  let bounds = view.bounds.copy()
+  let mut offset = view.offset
   for a in axes {
-    offset += (x.shape[a] - 1) * strides[a]
+    let n = x.shape[a]
+    offset += (n - 1) * strides[a]
     strides[a] = -strides[a]
+    bounds[a] = (n - bounds[a].1, n - bounds[a].0)
   }
-  self.strided(x, x.shape, strides, offset)
+  self.look(x.dtype, x.shape, from, { ..view, strides, offset, bounds, })
 }
 
 ///|
@@ -75,17 +82,17 @@ fn WebGpuBackend::tile(
   reps : Array[Int32],
 ) -> Value raise TfError {
   // Repeating a dimension is broadcasting a new one in front of it.
+  let (from, view) = self.view_of(x)
   let shape = []
   let strides = []
-  let from = @kernel.strides_of(x.shape)
+  let bounds = []
   for d, n in x.shape {
-    shape.push(reps[d])
-    strides.push(0)
-    shape.push(n)
-    strides.push(from[d])
+    shape.append([reps[d], n])
+    strides.append([0, view.strides[d]])
+    bounds.append([(0, reps[d]), view.bounds[d]])
   }
-  let y = self.strided(x, shape, strides, 0)
-  { ..y, shape: x.shape.mapi((d, n) => n * reps[d]), }
+  let result = x.shape.mapi((d, n) => n * reps[d])
+  self.look(x.dtype, result, from, { ..view, shape, strides, bounds, })
 }
 
 ///|
@@ -95,35 +102,30 @@ fn WebGpuBackend::pad(
   paddings : Array[(Int32, Int32)],
   value : Double,
 ) -> Value raise TfError {
+  let (from, view) = self.view_of(x)
+  // There is only one value for what is outside.
+  let view = if (0).until(x.shape.length()).all(d => view.is_inside(d)) ||
+    view.outside == value {
+    view
+  } else {
+    self.on_gpu(x) |> ignore
+    return self.pad(x, paddings, value)
+  }
   let shape = x.shape.mapi((d, n) => n + paddings[d].0 + paddings[d].1)
-  let rank = shape.length()
-  let j = job(
-    "pad\{rank}",
-    [("x", x)],
-    [
-      ..numbered("o", @kernel.strides_of(shape)),
-      ..numbered("s", @kernel.strides_of(x.shape)),
-      ..numbered("n", x.shape),
-      ..numbered("before", paddings.map(p => p.0)),
-      ("value", if x.dtype == F32 { Num(value) } else { Int(value.to_int()) }),
-    ],
-  )
-  self.each(j, x.dtype, shape, () => {
-    let body = StringBuilder()
-    for d in 0..<rank {
-      body <+ "  let p\{d} = c\{d} - u.before\{d};\n"
-      body <+
-        "  if (p\{d} < 0 || p\{d} >= u.n\{d}) { r[i] = u.value; return; }\n"
-      body <+ "  at += p\{d} * u.s\{d};\n"
-    }
-    (
-      $|fn element(i: i32) {
-      $|\{coordinates(rank)}
-      $|  var at = 0;
-      $|\{body.to_string()}
-      $|  r[i] = x[at];
-      $|}
-    )
+  let mut offset = view.offset
+  for d, p in paddings {
+    offset -= p.0 * view.strides[d]
+  }
+  self.look(x.dtype, shape, from, {
+    shape,
+    strides: view.strides,
+    offset,
+    bounds: view.bounds.mapi((d, b) => {
+      // What was hidden before must not appear now.
+      let (lo, hi) = (Int32::max(b.0, 0), Int32::min(b.1, x.shape[d]))
+      (lo + paddings[d].0, hi + paddings[d].0)
+    }),
+    outside: value,
   })
 }
 
@@ -334,8 +336,7 @@ fn WebGpuBackend::scatter(
   }
   guard size_of(shape) > 0 && updates.dtype is (F32 | I32) else { return None }
   let result = match into {
-    Some(v) =>
-      self.strided(v, shape, @kernel.broadcast_strides(v.shape, shape), 0)
+    Some(v) => self.broadcast(v, shape)
     None => self.zeros(updates.dtype, shape)
   }
   let rows = size_of(indices.shape) / depth

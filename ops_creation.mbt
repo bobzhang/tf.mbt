@@ -20,7 +20,11 @@ pub fn fill(
 ) -> Tensor raise TfError {
   tidy(() => {
     check_shape(shape)
-    make(Array::make(size_of(shape), value), shape, dtype)
+    if dtype is (Complex64 | Str) {
+      return make(Array::make(size_of(shape), value), shape, dtype)
+    }
+    let data = find_backend(engine.backend).fill(dtype, size_of(shape), value)
+    wrap({ dtype, shape, data, })
   })
 }
 
@@ -31,7 +35,10 @@ pub fn zeros(
 ) -> Tensor raise TfError {
   tidy(() => {
     check_shape(shape)
-    from_buffer(shape, Buffer::zeros(dtype, size_of(shape)))
+    if dtype is (Complex64 | Str) {
+      return from_buffer(shape, Buffer::zeros(dtype, size_of(shape)))
+    }
+    fill(shape, 0, dtype~)
   })
 }
 
@@ -184,6 +191,20 @@ fn seed_string(seed : Int32?) -> String {
 }
 
 ///|
+/// Random floats from the backend, if nobody asks for particular ones.
+fn backend_random(
+  distribution : @kernel.Distribution,
+  shape : Array[Int32],
+  dtype : DType,
+  seed : Int32?,
+) -> Tensor? raise TfError {
+  guard seed is None && dtype == F32 && size_of(shape) > 0 else { return None }
+  find_backend(engine.backend)
+  .random(distribution, size_of(shape), seed=default_seed.int())
+  .map(data => wrap({ dtype, shape, data, }))
+}
+
+///|
 /// Uniformly distributed numbers from `min` (included) to `max` (excluded). The same
 /// `seed` produces the same numbers as in tfjs.
 pub fn random_uniform(
@@ -195,6 +216,9 @@ pub fn random_uniform(
 ) -> Tensor raise TfError {
   tidy(() => {
     check_shape(shape)
+    if backend_random(Uniform(min, max), shape, dtype, seed) is Some(x) {
+      return x
+    }
     let random = @kernel.Alea::new(seed_string(seed))
     make(
       Array::makei(size_of(shape), _ => {
@@ -277,6 +301,9 @@ pub fn random_normal(
 ) -> Tensor raise TfError {
   tidy(() => {
     check_shape(shape)
+    if backend_random(Normal(mean, std_dev), shape, dtype, seed) is Some(x) {
+      return x
+    }
     let gauss = Gauss::new(mean, std_dev, seed_string(seed))
     sample(shape, dtype, () => gauss.next())
   })

@@ -1,0 +1,49 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/examples/ui"
+
+import {
+  "bobzhang/tf/webgpu",
+}
+
+// Values
+pub fn checked(String) -> Bool
+
+pub fn clicked(String) -> Bool
+
+pub async fn measure(@webgpu.WebGpuBackend, String, Int32, async () -> Unit) -> Unit
+
+pub fn now() -> Double
+
+pub fn number(String) -> Double
+
+pub fn plot(String, Array[Double], points? : Int32) -> Unit
+
+pub fn pointer(String) -> Pointer
+
+pub fn query(String) -> String
+
+pub fn show(String, String) -> Unit
+
+pub fn text(String) -> String
+
+// Errors
+
+// Types and methods
+pub struct Pointer {
+  x : Double
+  y : Double
+  dx : Double
+  dy : Double
+  down : Bool
+}
+
+pub struct Rate {
+  mut per_second : Double
+  // private fields
+}
+pub fn Rate::new() -> Self
+pub fn Rate::tick(Self) -> Bool
+
+// Type aliases
+
+// Traits

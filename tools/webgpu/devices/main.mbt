@@ -48,9 +48,40 @@ fn check_quarters(x : @tf.Tensor) -> Unit raise {
 }
 
 ///|
+/// Draws the tensor, and compares every pixel with what it should be.
+async fn check_drawing(
+  x : @tf.Tensor,
+  canvas : @browser.Canvas,
+  alpha~ : Double = 1,
+) -> Unit {
+  @browser.draw(x, canvas, alpha~)
+  let y = @browser.from_pixels(canvas.pixels(), channels=4)
+  assert_eq(y.shape, [x.shape[0], x.shape[1], 4])
+  let actual = y.read_data()
+  let expected = x.to_pixel_data_async(alpha~)
+  for i, v in actual {
+    let e = expected[i].to_int()
+    let opacity = expected[i / 4 * 4 + 3].to_int()
+    // Canvases keep fewer digits of transparent colors.
+    let tolerance = if i % 4 == 3 || opacity == 255 {
+      0
+    } else if opacity == 0 {
+      255
+    } else {
+      255 / opacity + 1
+    }
+    if (v.to_int() - e).abs() > tolerance {
+      fail("value \{i} is \{v} instead of \{e}")
+    }
+  }
+}
+
+///|
 async fn main {
-  if on_gpu() && @webgpu.WebGpuBackend::create() is Some(gpu) {
-    @tf.register_backend("webgpu", gpu, priority=3)
+  let mut gpu = None
+  if on_gpu() && @webgpu.WebGpuBackend::create() is Some(backend) {
+    @tf.register_backend("webgpu", backend, priority=3)
+    gpu = Some(backend)
   }
   report("backend: \{@tf.get_backend()}")
   check("draw and read", () => {
@@ -69,6 +100,38 @@ async fn main {
     let y = @browser.from_pixels(canvas.pixels(), channels=4)
     assert_eq(y.read_data()[3], 102)
   })
+  check("draw all kinds of pictures", () => {
+    let canvas = @browser.Canvas::by_id("canvas")
+    for size in [(1, 1), (3, 64), (50, 65), (130, 200)] {
+      for channels in [1, 3, 4] {
+        let x = example(size.0, size.1, channels)
+        check_drawing(x, canvas)
+        check_drawing(x, canvas, alpha=0.5)
+        // Computed while drawing
+        let y = x.cast(F32).div(510).add(0.25).reverse(axis=[1])
+        check_drawing(y, canvas)
+      }
+    }
+    check_drawing(@tf.zeros([20, 30]), canvas, alpha=0)
+  })
+  if gpu is Some(backend) {
+    check("draw without reading", () => {
+      let canvas = @browser.Canvas::new(1, 1)
+      let before = backend.counters().reads
+      for i in 0..<20 {
+        let x = @tf.random_uniform([100, 100, 3]).mul(i.to_double() / 20)
+        @browser.draw(x, canvas)
+        x.dispose()
+        @browser.next_frame()
+      }
+      assert_eq(backend.counters().reads, before)
+      // Out of range
+      @browser.draw(@tf.fill([20, 20], 7), canvas)
+      let y = @browser.from_pixels(canvas.pixels())
+      assert_true(y.read_data().iter().all(v => v == 255))
+      assert_true(backend.errors().is_empty())
+    })
+  }
   check("images", () => {
     let y = @browser.from_pixels(@browser.Pixels::by_id("image"))
     assert_eq(y.shape, [40, 60, 3])

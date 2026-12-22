@@ -79,3 +79,48 @@ async fn Gpu::read(_ : Gpu, _ : GpuBuffer, _ : DType, _ : Int32) -> Buffer {
 fn Gpu::errors(_ : Gpu) -> FixedArray[String] {
   []
 }
+
+///|
+fn Gpu::counter(_ : Gpu, _ : String) -> Double {
+  0
+}
+
+///|
+fn Gpu::start_profile(_ : Gpu) -> Bool {
+  false
+}
+
+///|
+#warnings("-unused_async")
+async fn Gpu::times(_ : Gpu) -> (FixedArray[String], FixedArray[Double]) {
+  ([], [])
+}
+
+///|
+fn Gpu::cancel_profile(_ : Gpu) -> Unit {
+  abort(REASON)
+}
+
+///|
+fn Gpu::max_buffers(_ : Gpu) -> Int32 {
+  0
+}
+
+///|
+#warnings("-unused_async")
+async fn Gpu::draw(
+  _ : Gpu,
+  _ : GpuBuffer,
+  _ : Canvas,
+  width~ : Int32,
+  height~ : Int32,
+  stride~ : Int32,
+) -> Bool {
+  let _ = (width, height, stride)
+  false
+}
+
+///|
+fn Gpu::blue_first(_ : Gpu) -> Bool {
+  false
+}

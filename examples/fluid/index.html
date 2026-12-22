@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>A fluid made of tensors</title>
+<link rel="stylesheet" href="../demo.css">
+<h1>A fluid made of tensors</h1>
+<p>Drag through the fluid to stir it. The simulation consists of ordinary tensor
+operations, so it has gradients like a neural network. The second mode uses them to find
+out how smoke has to be pushed so that it turns into a shape.</p>
+<div class="demo">
+  <div class="stage"><canvas id="fluid" class="stage-canvas" style="background:#000" width="256" height="256"></canvas></div>
+  <div class="side">
+    <div class="controls">
+      <label>Mode <select id="mode"><option value="play">Stir the fluid<option value="learn">Shape the smoke</select></label>
+      <label>Grid <select id="side"><option>128<option selected>256<option>512<option>1024</select></label>
+      <label>Shape <select id="shape"><option>tf<option>♥<option>★<option>♞<option>GPU</select></label>
+      <label>Swirl <input id="swirl" type="range" min="0" max="0.6" step="0.05" value="0.25"></label>
+      <label>Pressure steps <input id="iterations" type="range" min="5" max="60" step="5" value="30"></label>
+      <button id="clear">Start again</button>
+    </div>
+    <dl>
+      <dt>Speed</dt><dd id="rate">–</dd>
+      <dt>Tensors</dt><dd id="tensors">–</dd>
+      <dt>Improvements</dt><dd id="improvements">–</dd>
+      <dt>Loss</dt><dd id="loss">–</dd>
+    </dl>
+    <canvas id="losses" class="plot"></canvas>
+  </div>
+</div>
+<script src="/_build/js/release/build/examples/fluid/fluid.js"></script>
+</html>

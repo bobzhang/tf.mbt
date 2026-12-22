@@ -103,3 +103,17 @@ pub async fn Tensor::to_pixel_data_async(
   let depth = self.check_picture()
   to_rgba(self.read_data(), depth, self.dtype == F32, alpha)
 }
+
+///|
+/// Draws a picture without copying it to the host, if the backend can do this. Otherwise
+/// the result is `false`, and `to_pixel_data_async` has what to draw. Values that are out
+/// of range are not an error here, but become the nearest color.
+pub async fn Tensor::draw_directly(
+  self : Tensor,
+  canvas : @kernel.Canvas,
+  alpha~ : Double = 1,
+) -> Bool {
+  let depth = self.check_picture()
+  let value = { ..self.value(), shape: [self.shape[0], self.shape[1], depth], }
+  find_backend(engine.backend).draw(value, canvas, alpha~)
+}

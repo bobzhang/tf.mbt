@@ -2,6 +2,7 @@ import {
   "bobzhang/tf",
   "bobzhang/tf/data",
   "bobzhang/tf/io",
+  "bobzhang/tf/kernel",
   "moonbitlang/core/async/js_async",
 }
 

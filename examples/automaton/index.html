@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Growing pictures from one cell</title>
+<link rel="stylesheet" href="../demo.css">
+<h1>Growing pictures from one cell</h1>
+<p>Every pixel is a cell that only sees its neighbors. All of them follow the same tiny
+network, which is learning right now, on your GPU, to grow the picture together. Once it
+has grown, wipe a part of it away with the mouse and watch it heal.</p>
+<div class="demo">
+  <div class="stage"><canvas id="cells" class="stage-canvas pixels" width="64" height="64"></canvas></div>
+  <div class="side">
+    <div class="controls">
+      <label>Picture <select id="emoji"><option>🦎<option>🦋<option>🐙<option>🌻<option>👾<option>🍄</select></label>
+      <button id="restart">Learn from scratch</button>
+      <button id="replant">Plant a new cell</button>
+      <label><input type="checkbox" id="train" checked> Keep learning</label>
+    </div>
+    <dl>
+      <dt>Training steps</dt><dd id="steps">0</dd>
+      <dt>Time per step</dt><dd id="step-time">–</dd>
+      <dt>Loss (log 10)</dt><dd id="loss">–</dd>
+      <dt>Frames per second</dt><dd id="fps">–</dd>
+      <dt>Tensors</dt><dd id="tensors">–</dd>
+    </dl>
+    <canvas id="losses" class="plot"></canvas>
+    <p id="status" class="dim"></p>
+  </div>
+</div>
+<script src="/_build/js/release/build/examples/automaton/automaton.js"></script>
+</html>

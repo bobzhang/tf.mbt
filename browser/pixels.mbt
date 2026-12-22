@@ -159,14 +159,24 @@ extern "js" fn put_pixels(
   #|}
 
 ///|
+extern "js" fn Canvas::to_kernel(self : Canvas) -> @kernel.Canvas =
+  #|(canvas) => canvas
+
+///|
 /// Draws a tensor of shape `[height, width]` or `[height, width, channels]`, and gives the
 /// canvas its size. The values are between 0 and 1 for floats, or 255 for integers.
 /// `alpha` makes the picture transparent.
+///
+/// With WebGPU, pictures stay on the GPU. This is fast enough for every frame of an
+/// animation, but values out of range are clipped instead of being reported.
 pub async fn draw(x : @tf.Tensor, canvas : Canvas, alpha~ : Double = 1) -> Unit {
   guard alpha >= 0 && alpha <= 1 else {
     raise @tf.TfError::InvalidArgument(
       "Alpha value \{alpha} is supposed to be in range [0 - 1].",
     )
+  }
+  if x.draw_directly(canvas.to_kernel(), alpha~) {
+    return
   }
   let bytes = x.to_pixel_data_async(alpha~)
   guard put_pixels(canvas, bytes, x.shape[1], x.shape[0]) else {

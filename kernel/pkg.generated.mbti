@@ -99,12 +99,16 @@ pub(all) enum Buffer {
 }
 pub fn Buffer::copy(Self) -> Self raise TfError
 pub fn Buffer::dtype(Self) -> DType
+pub fn Buffer::filled(DType, Int32, Double) -> Self
 pub fn Buffer::ints(Self) -> FixedArray[Int32] raise TfError
 pub fn Buffer::length(Self) -> Int32
 pub fn Buffer::seal(DType, FixedArray[Double]) -> Self
 pub fn Buffer::take(Self, FixedArray[Int32]) -> Self
 pub fn Buffer::view(Self) -> FixedArray[Double] raise TfError
 pub fn Buffer::zeros(DType, Int32) -> Self
+
+#external
+pub type Canvas
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ConvInfo {
@@ -153,6 +157,11 @@ pub(all) enum Data {
 pub(all) enum DataFormat {
   ChannelsLast
   ChannelsFirst
+}
+
+pub(all) enum Distribution {
+  Uniform(Double, Double)
+  Normal(Double, Double)
 }
 
 #derive(Eq, @debug.Debug)
@@ -334,7 +343,11 @@ pub fn Value::host(Array[Int32], Buffer) -> Self
 pub(open) trait Backend {
   fn run(Self, Kernel, Array[Value]) -> Array[Value] raise TfError
   fn upload(Self, Buffer) -> Data = _
+  fn fill(Self, DType, Int32, Double) -> Data = _
+  fn random(Self, Distribution, Int32, seed~ : Int32) -> Data? = _
+  fn settle(Self, Data) -> Unit = _
   fn download(Self, Data) -> Buffer raise TfError = _
   async fn read(Self, Data) -> Buffer = _
+  async fn draw(Self, Value, Canvas, alpha~ : Double) -> Bool = _
   fn dispose(Self, Data) -> Unit = _
 }

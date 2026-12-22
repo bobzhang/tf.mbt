@@ -282,6 +282,20 @@ pub(all) enum Partition {
 }
 
 ///|
+/// How random numbers are distributed.
+pub(all) enum Distribution {
+  /// From the first number (included) to the second one
+  Uniform(Double, Double)
+  /// With a mean and a standard deviation
+  Normal(Double, Double)
+}
+
+///|
+/// A canvas of a web page, for backends that can draw.
+#external
+pub type Canvas
+
+///|
 /// Executes kernels.
 pub(open) trait Backend {
   /// Runs a kernel. `Identity` and `Reshape` are handled by the engine and never
@@ -289,10 +303,21 @@ pub(open) trait Backend {
   fn run(Self, Kernel, Array[Value]) -> Array[Value] raise TfError
   /// Moves host data to the backend.
   fn upload(Self, Buffer) -> Data = _
+  /// Makes data that is the same number `length` times.
+  fn fill(Self, DType, Int32, Double) -> Data = _
+  /// Makes `length` random floats that depend on the seed, if the backend can do this
+  /// faster than the host. They need not be those that tfjs has for this seed.
+  fn random(Self, Distribution, Int32, seed~ : Int32) -> Data? = _
+  /// Says that the data will be used for long, like the value of a variable. Backends
+  /// that delay computations can take this into account.
+  fn settle(Self, Data) -> Unit = _
   /// Copies data back to the host. The result must not be written to.
   fn download(Self, Data) -> Buffer raise TfError = _
   /// Like `download`, without blocking the thread while a device is busy.
   async fn read(Self, Data) -> Buffer = _
+  /// Draws a picture of shape `[height, width, channels]` onto a canvas without taking
+  /// the detour through the host. Returns `false` if the backend can not do this.
+  async fn draw(Self, Value, Canvas, alpha~ : Double) -> Bool = _
   /// Frees data that is no longer referenced.
   fn dispose(Self, Data) -> Unit = _
 }
@@ -303,8 +328,30 @@ impl Backend with fn upload(_, buffer) {
 }
 
 ///|
+impl Backend with fn fill(self, dtype, length, value) {
+  self.upload(Buffer::filled(dtype, length, value))
+}
+
+///|
+impl Backend with fn random(_, _, _, seed~) {
+  let _ = seed
+  None
+}
+
+///|
+impl Backend with fn settle(_, _) {
+
+}
+
+///|
 impl Backend with fn read(self, data) {
   self.download(data)
+}
+
+///|
+impl Backend with fn draw(_, _, _, alpha~) {
+  let _ = alpha
+  false
 }
 
 ///|

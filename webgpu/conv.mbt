@@ -96,6 +96,39 @@ const PATCH : String =
   #|
 
 ///|
+/// Whether every output pixel only depends on the input pixel at the same place. Then
+/// convolutions are products of the matrix of pixels and channels, without detours.
+fn is_pointwise(info : ConvInfo) -> Bool {
+  info.format is ChannelsLast &&
+  size_of(info.filter_size) == 1 &&
+  info.strides.iter().all(s => s == 1) &&
+  info.in_size == info.out_size
+}
+
+///|
+/// The same numbers as a single matrix.
+fn as_matrix(x : Value, cols : Int32) -> Value {
+  { ..x, shape: [1, size_of(x.shape) / cols, cols], }
+}
+
+///|
+/// Binds the inputs or outputs as `vec4` for which this is possible.
+fn Job::widen(self : Job, names : Array[(String, Bool)]) -> Job {
+  let wide = names.filter(n => n.1).map(n => n.0)
+  { ..self, wide, }
+}
+
+///|
+/// Code to read four adjacent values.
+fn read_four(name : String, wide : Bool, step : String) -> String {
+  if wide {
+    "return \{name}[i / 4];"
+  } else {
+    "return vec4<f32>(\{name}[i], \{name}[i + \{step}], \{name}[i + 2 * \{step}], \{name}[i + 3 * \{step}]);"
+  }
+}
+
+///|
 fn WebGpuBackend::conv(
   self : WebGpuBackend,
   x : Value,
@@ -105,14 +138,22 @@ fn WebGpuBackend::conv(
   guard all_floats([x, filter]) && size_of(info.out_shape) > 0 else {
     return None
   }
+  let (ci, co) = (info.in_channels, info.out_channels)
+  if is_pointwise(info) {
+    let y = self.mat_mul(as_matrix(x, ci), as_matrix(filter, co), false, false)
+    return y.map(y => { ..y, shape: info.out_shape, })
+  }
   // Four adjacent values usually belong to the same pixel.
-  let aligned = info.in_channels % 4 == 0
+  let aligned = ci % 4 == 0
+  let last = info.format is ChannelsLast
+  let wide_x = aligned && last
+  let wide_w = co % 4 == 0
   let name = if aligned { "conv.aligned" } else { "conv" }
   let j = job(
     geometry_name(name, info),
     [("x", x), ("w", filter)],
     geometry_params(info),
-  )
+  ).widen([("x", wide_x), ("w", wide_w), ("r", wide_w && last)])
   self.multiply(
     j,
     info.out_shape,
@@ -123,15 +164,16 @@ fn WebGpuBackend::conv(
     () => {
       let read = if aligned {
         (
-          #|fn read_a(batch: i32, row: i32, k: i32) -> vec4<f32> {
-          #|  let at = covered(position(row, out_size()), position(k / u.ci, window_size()));
-          #|  if (at.x < 0) { return vec4<f32>(0); }
-          #|  let i = in_index(batch, at, k % u.ci);
-          #|  return vec4<f32>(x[i], x[i + u.xc], x[i + 2 * u.xc], x[i + 3 * u.xc]);
-          #|}
-          #|
+          $|fn read_a(batch: i32, row: i32, k: i32) -> vec4<f32> {
+          $|  let at = covered(position(row, out_size()), position(k / u.ci, window_size()));
+          $|  if (at.x < 0) { return vec4<f32>(0); }
+          $|  let i = in_index(batch, at, k % u.ci);
+          $|  \{read_four("x", wide_x, "u.xc")}
+          $|}
+          $|
         )
       } else {
+        PATCH +
         (
           #|fn a_at(batch: i32, row: i32, k: i32) -> f32 {
           #|  if (k >= u.inner) { return 0.0; }
@@ -145,15 +187,15 @@ fn WebGpuBackend::conv(
         )
       }
       let rest =
-        #|fn read_b(batch: i32, k: i32, col: i32) -> vec4<f32> {
-        #|  let i = k * u.co + col;
-        #|  return vec4<f32>(w[i], w[i + 1], w[i + 2], w[i + 3]);
-        #|}
-        #|fn result_index(batch: i32, row: i32, col: i32) -> i32 {
-        #|  return out_index(batch, position(row, out_size()), col);
-        #|}
-        #|
-      geometry(info) + PATCH + read + rest
+        $|fn read_b(batch: i32, k: i32, col: i32) -> vec4<f32> {
+        $|  let i = k * u.co + col;
+        $|  \{read_four("w", wide_w, "1")}
+        $|}
+        $|fn result_index(batch: i32, row: i32, col: i32) -> i32 {
+        $|  return out_index(batch, position(row, out_size()), col);
+        $|}
+        $|
+      geometry(info) + read + rest
     },
   )
 }
@@ -167,12 +209,19 @@ fn WebGpuBackend::conv_backprop_filter(
   info : ConvInfo,
 ) -> Value? raise TfError {
   guard all_floats([x, dy]) else { return None }
+  let (ci, co) = (info.in_channels, info.out_channels)
+  if is_pointwise(info) {
+    let y = self.mat_mul(as_matrix(x, ci), as_matrix(dy, co), true, false)
+    return y.map(y => { ..y, shape: info.filter_shape, })
+  }
   let pixels = size_of(info.out_size)
+  let wide_r = co % 4 == 0
+  let wide_dy = wide_r && info.format is ChannelsLast
   let j = job(
     geometry_name("conv_backprop_filter", info),
     [("x", x), ("dy", dy)],
     [..geometry_params(info), ("pixels", Int(pixels))],
-  )
+  ).widen([("dy", wide_dy), ("r", wide_r)])
   self.multiply(
     j,
     info.filter_shape,
@@ -182,21 +231,21 @@ fn WebGpuBackend::conv_backprop_filter(
     info.out_channels,
     () => {
       let code =
-        #|fn a_at(row: i32, k: i32) -> f32 {
-        #|  if (k >= u.inner) { return 0.0; }
-        #|  return patch_at(k / u.pixels, k % u.pixels, row);
-        #|}
-        #|fn read_a(batch: i32, row: i32, k: i32) -> vec4<f32> {
-        #|  return vec4<f32>(a_at(row, k), a_at(row, k + 1), a_at(row, k + 2), a_at(row, k + 3));
-        #|}
-        #|fn read_b(batch: i32, k: i32, col: i32) -> vec4<f32> {
-        #|  let i = out_index(k / u.pixels, position(k % u.pixels, out_size()), col);
-        #|  return vec4<f32>(dy[i], dy[i + u.yc], dy[i + 2 * u.yc], dy[i + 3 * u.yc]);
-        #|}
-        #|fn result_index(batch: i32, row: i32, col: i32) -> i32 {
-        #|  return row * u.co + col;
-        #|}
-        #|
+        $|fn a_at(row: i32, k: i32) -> f32 {
+        $|  if (k >= u.inner) { return 0.0; }
+        $|  return patch_at(k / u.pixels, k % u.pixels, row);
+        $|}
+        $|fn read_a(batch: i32, row: i32, k: i32) -> vec4<f32> {
+        $|  return vec4<f32>(a_at(row, k), a_at(row, k + 1), a_at(row, k + 2), a_at(row, k + 3));
+        $|}
+        $|fn read_b(batch: i32, k: i32, col: i32) -> vec4<f32> {
+        $|  let i = out_index(k / u.pixels, position(k % u.pixels, out_size()), col);
+        $|  \{read_four("dy", wide_dy, "u.yc")}
+        $|}
+        $|fn result_index(batch: i32, row: i32, col: i32) -> i32 {
+        $|  return row * u.co + col;
+        $|}
+        $|
       geometry(info) + PATCH + code
     },
   )
@@ -212,11 +261,25 @@ fn WebGpuBackend::conv_backprop_input(
   info : ConvInfo,
 ) -> Value? raise TfError {
   guard all_floats([dy, filter]) else { return None }
+  let (ci, co) = (info.in_channels, info.out_channels)
+  if is_pointwise(info) {
+    let y = self.mat_mul(as_matrix(dy, co), as_matrix(filter, co), false, true)
+    return y.map(y => { ..y, shape: info.in_shape, })
+  }
+  // Four adjacent values usually belong to the same pixel.
+  let aligned = co % 4 == 0
+  let last = info.format is ChannelsLast
+  let wide_dy = aligned && last
+  let name = if aligned {
+    "conv_backprop_input.aligned"
+  } else {
+    "conv_backprop_input"
+  }
   let j = job(
-    geometry_name("conv_backprop_input", info),
+    geometry_name(name, info),
     [("dy", dy), ("w", filter)],
     geometry_params(info),
-  )
+  ).widen([("dy", wide_dy), ("r", ci % 4 == 0 && last)])
   self.multiply(
     j,
     info.in_shape,
@@ -225,17 +288,32 @@ fn WebGpuBackend::conv_backprop_input(
     size_of(info.filter_size) * info.out_channels,
     info.in_channels,
     () => {
+      let read = if aligned {
+        (
+          $|fn read_a(batch: i32, row: i32, k: i32) -> vec4<f32> {
+          $|  let at = covering(position(row, in_size()), position(k / u.co, window_size()));
+          $|  if (at.x < 0) { return vec4<f32>(0); }
+          $|  let i = out_index(batch, at, k % u.co);
+          $|  \{read_four("dy", wide_dy, "u.yc")}
+          $|}
+          $|
+        )
+      } else {
+        (
+          #|fn a_at(batch: i32, row: i32, k: i32) -> f32 {
+          #|  if (k >= u.inner) { return 0.0; }
+          #|  let at = covering(position(row, in_size()), position(k / u.co, window_size()));
+          #|  if (at.x < 0) { return 0.0; }
+          #|  return dy[out_index(batch, at, k % u.co)];
+          #|}
+          #|fn read_a(batch: i32, row: i32, k: i32) -> vec4<f32> {
+          #|  return vec4<f32>(a_at(batch, row, k), a_at(batch, row, k + 1),
+          #|    a_at(batch, row, k + 2), a_at(batch, row, k + 3));
+          #|}
+          #|
+        )
+      }
       let code =
-        #|fn a_at(batch: i32, row: i32, k: i32) -> f32 {
-        #|  if (k >= u.inner) { return 0.0; }
-        #|  let at = covering(position(row, in_size()), position(k / u.co, window_size()));
-        #|  if (at.x < 0) { return 0.0; }
-        #|  return dy[out_index(batch, at, k % u.co)];
-        #|}
-        #|fn read_a(batch: i32, row: i32, k: i32) -> vec4<f32> {
-        #|  return vec4<f32>(a_at(batch, row, k), a_at(batch, row, k + 1),
-        #|    a_at(batch, row, k + 2), a_at(batch, row, k + 3));
-        #|}
         #|fn read_b(batch: i32, k: i32, col: i32) -> vec4<f32> {
         #|  let i = (k / u.co * u.ci + col) * u.co + k % u.co;
         #|  return vec4<f32>(w[i], w[i + u.co], w[i + 2 * u.co], w[i + 3 * u.co]);
@@ -244,7 +322,7 @@ fn WebGpuBackend::conv_backprop_input(
         #|  return in_index(batch, position(row, in_size()), col);
         #|}
         #|
-      geometry(info) + code
+      geometry(info) + read + code
     },
   )
 }

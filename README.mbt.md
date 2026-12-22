@@ -139,7 +139,35 @@ operations on complex numbers, sparse and ragged tensors, `unique`, `multinomial
 `bincount` and non-maximum suppression. Among the layers, only `category_encoding`
 needs one.
 
+The WebGPU backend does not run element-wise operations, broadcasts, slices, transpositions
+and the like right away. It remembers them until a result is needed, and then turns all of
+them into a single shader. `a.mul(b).add(c).relu()` is one shader, and the intermediate
+results take no memory. Nothing in a program has to change for this.
+
+`WebGpuBackend::counters` tells how many shaders ran and how much memory is in use, and
+`WebGpuBackend::profile` measures the time of every shader on the GPU. `@browser.draw` shows
+a tensor on a canvas without reading it back, so that it can do this for every frame.
+
 `examples/gpu` compares the CPU with the GPU and trains a small network on both.
+
+## Demos
+
+These pages need a browser with WebGPU:
+
+- `examples/fluid`: a fluid to stir with the mouse. The simulation consists of tensor
+  operations, and therefore has gradients. "Shape the smoke" uses them to find out how to
+  push smoke so that it turns into letters.
+- `examples/automaton`: cells that only see their neighbors learn to grow a picture
+  together, and to repair it.
+- `examples/writer`: a small GPT that learns to write MoonBit from the sources of this
+  repository, and shows what it writes in the meantime.
+
+```
+moon build --release --target js examples/fluid examples/automaton examples/writer
+node tools/webgpu/serve.cjs 8817
+```
+
+Then open `http://localhost:8817/examples/fluid/index.html`, and likewise for the others.
 
 ## Differences in the API
 
@@ -149,7 +177,7 @@ needs one.
 - Functions with an `_async` variant are synchronous without it, including `fit`.
 - Kernels are values of the enum `Kernel` instead of names in a registry. Other backends
   implement the trait `Backend` in the package `kernel`, see `register_backend`.
-- Seeded random numbers are the same as in tfjs.
+- Seeded random numbers are the same as in tfjs. Without a seed, the GPU makes its own.
 - `regex_replace` has the syntax of RE2 as in TensorFlow (`\1`), not that of JavaScript.
 - Stopping training is the result of a callback, and `early_stopping` raises an error if
   its metric does not exist.
@@ -160,7 +188,7 @@ needs one.
   `tfjs-vis`, `tfjs-automl`, `tfjs-tflite` and `tfjs-tfdf`. Graph models with decision
   forests need `custom_ops`.
 - Several threads: the CPU backends use one
-- Drawing from or uploading to GPU textures directly: `draw` and `from_pixels` copy
+- Uploading pictures to the GPU directly: `from_pixels` goes through the CPU
 - `GPT2CausalLM` and its preprocessor, which are only stubs in tfjs, too
 - `restoreBestWeights` and sample weights, which tfjs does not support either
 
@@ -244,10 +272,14 @@ moon build --release --target js tools/webgpu/storage tools/webgpu/devices examp
 node tools/webgpu/serve.cjs 8817
 ```
 
-- `http://localhost:8817/`: the tests with WebGPU, `?filter=name` selects some
+- `http://localhost:8817/`: the tests with WebGPU, `?filter=name` or `?package=layers`
+  selects some
 - `/tools/webgpu/storage.html`: local storage and IndexedDB
 - `/tools/webgpu/devices.html`: canvas, files, webcam and microphone, with `?gpu` on WebGPU
 - `/examples/gpu/index.html`: the comparison of CPU and GPU
+
+`fusion_test.mbt` runs random programs on the GPU and on the CPU, and expects the same
+results.
 
 `tools/oracle/check_saved.cjs` loads models saved by the port with tfjs.
 
@@ -272,9 +304,27 @@ And in a browser, from `examples/gpu`, including the time until results can be r
 | --- | --- | --- |
 | `mat_mul`, 512×512 | 40 | 0.18 |
 | `conv2d` | 114 | 0.23 |
-| its gradients | 435 | 8.1 |
-| `softmax`, 1M elements | 9.2 | 0.16 |
-| training a small convolutional network | 3100 | 155 |
+| its gradients | 435 | 6.3 |
+| `softmax`, 1M elements | 9.2 | 0.13 |
+| training a small convolutional network | 3100 | 64 |
+
+New shaders have to be compiled first: the training took 216 ms on the first visit, and 64
+on later ones.
+
+The demos, before and after element-wise operations were fused, matrix products were split
+and widened, and random numbers and pictures stayed on the GPU:
+
+| | before | after |
+| --- | --- | --- |
+| training the automaton through 24 steps | 63 ms, 1039 shaders, 438 MB | 14 ms, 659 shaders, 435 MB |
+| one training step of the GPT with 1.8M weights | 98 ms, 1746 shaders, 1947 MB | 47 ms, 497 shaders, 1072 MB |
+| 20 steps of the fluid, 256×256 | 44 ms, 8803 shaders, 144 MB | 14 ms, 1583 shaders, 40 MB |
+| one step of the fluid, 1024×1024 | 62 ms, 443 shaders, 2307 MB | 12 ms, 82 shaders, 596 MB |
+| gradients of the fluid through 16 steps, 96×96 | 32 ms, 7549 shaders, 349 MB | 19 ms, 1979 shaders, 130 MB |
+
+These are medians, and the most memory that was in use. Writing one letter with the GPT
+takes 2 ms as before: such short jobs mostly consist of waiting for the result. Open the
+pages with `?measure=24`, `?measure=1` or `?measure=256&steps=16` to repeat this.
 
 ## License
 

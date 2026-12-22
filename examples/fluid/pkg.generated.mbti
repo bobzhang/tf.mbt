@@ -1,0 +1,19 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/examples/fluid"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Fluid
+
+type Grid
+
+type Push
+
+type Search
+
+// Type aliases
+
+// Traits

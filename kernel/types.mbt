@@ -96,6 +96,16 @@ pub(all) enum Buffer {
 }
 
 ///|
+/// `length` times the same number.
+pub fn Buffer::filled(dtype : DType, length : Int32, value : Double) -> Buffer {
+  // Typed arrays start with zeros.
+  if value == 0 && 1.0 / value > 0 && dtype is (F32 | I32 | Bool) {
+    return Buffer::zeros(dtype, length)
+  }
+  Buffer::seal(dtype, FixedArray::make(length, value))
+}
+
+///|
 pub fn Buffer::zeros(dtype : DType, n : Int32) -> Buffer {
   match dtype {
     F32 => F32(alloc_f32(n))

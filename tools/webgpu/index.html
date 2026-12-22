@@ -44,8 +44,11 @@ async function runTests(name, bundle) {
   // long (its main thread then waits for a lock that no other thread has).
   const finished = () => lines.filter((line) => line.includes('"type":"result"')).length;
   const runAll = new Function('process', 'console', 'exports', code);
-  for (let from = 0; from < selection.length; from += 40) {
-    const part = selection.slice(from, from + 40);
+  // `?batch=1` finds the test that stops the page: another tab can read its name.
+  const batch = Number(query.get('batch') ?? 40);
+  for (let from = 0; from < selection.length; from += batch) {
+    const part = selection.slice(from, from + batch);
+    localStorage.setItem('tfRunning', `${name}: ${part.join(' ')}`);
     const process = { argv: ['', '', part.join('/')], exit() {}, stdout: { write } };
     const expected = finished() + part.length;
     runAll(process, output, {});
@@ -64,9 +67,11 @@ async function runTests(name, bundle) {
       fallbacks[kernel] = (fallbacks[kernel] ?? 0) + Number(count);
     }
     results.failed.push(...errors.filter(Boolean).map((e) => `${name}: device error: ${e}`));
-    print(`${name}: ${Math.min(from + 40, selection.length)} of ${selection.length}`);
+    print(`${name}: ${Math.min(from + batch, selection.length)} of ${selection.length}`);
   }
   await tfTestDevice.queue.onSubmittedWorkDone();
+  // Many shaders on several devices can make Chromium deadlock, too.
+  tfTestDevice.destroy();
   window.lines = lines;
   let passed = 0;
   for (const line of lines) {
@@ -85,7 +90,9 @@ async function runTests(name, bundle) {
 
 try {
   if (!navigator.gpu) throw new Error('This browser does not support WebGPU');
-  for (const [name, bundle] of packages) await runTests(name, bundle);
+  for (const [name, bundle] of packages) {
+    if ((query.get('package') ?? name) === name) await runTests(name, bundle);
+  }
   print(results.failed.join('\n'));
 } catch (e) {
   results.error = String(e.stack ?? e);
