@@ -9,7 +9,7 @@ const { execFileSync } = require('child_process');
 
 const root = path.resolve(__dirname, '../..');
 const site = path.resolve(process.argv[2] ?? path.join(root, '_build/site'));
-const demos = ['fluid', 'automaton', 'writer'];
+const demos = ['fluid', 'automaton', 'writer', 'digits'];
 
 const write = (name, content) => {
   const file = path.join(site, name);

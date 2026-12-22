@@ -1,0 +1,141 @@
+---
+import {
+  "bobzhang/images@0.1.2" @images,
+  "bobzhang/images@0.1.2/png" @png,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/math",
+  "moonbitlang/core/random",
+}
+---
+
+// Draws digits with random strokes, in the same format as the files of MNIST that the demo
+// loads. This allows to try the demo without them:
+//
+//     moon run --release --target native examples/digits/generate.mbtx
+//
+// Then open examples/digits/index.html?from=/_build/generated-digits/
+
+///|
+const COUNT : Int32 = 65000
+
+///|
+type Line = Array[(Double, Double)]
+
+///|
+/// A part of an ellipse, with angles in degrees.
+fn arc(
+  x : Double,
+  y : Double,
+  width : Double,
+  height : Double,
+  from : Double,
+  to : Double,
+) -> Line {
+  Array::makei(17, i => {
+    let t = (from + (to - from) * i.to_double() / 16) * @math.PI / 180
+    (x + width * @math.cos(t), y + height * @math.sin(t))
+  })
+}
+
+///|
+/// The strokes of the ten digits, from (0, 0) to (1, 1).
+let shapes : Array[Array[Line]] = [
+  [arc(0.5, 0.5, 0.32, 0.48, 0, 360)],
+  [[(0.3, 0.2), (0.55, 0.02), (0.55, 0.98)]],
+  [[..arc(0.5, 0.28, 0.3, 0.26, 190, 380), (0.2, 0.97), (0.82, 0.97)]],
+  [
+    [
+      ..arc(0.45, 0.26, 0.3, 0.24, 200, 440),
+      ..arc(0.45, 0.73, 0.34, 0.25, -80, 150),
+    ],
+  ],
+  [[(0.6, 0.02), (0.15, 0.65), (0.88, 0.65)], [(0.62, 0.4), (0.62, 0.98)]],
+  [[(0.8, 0.03), (0.3, 0.03), (0.25, 0.45), ..arc(0.47, 0.67, 0.32, 0.3, -130, 140)]],
+  [[(0.65, 0.02), (0.3, 0.4), ..arc(0.5, 0.7, 0.3, 0.27, 190, 540)]],
+  [[(0.15, 0.05), (0.85, 0.05), (0.4, 0.98)]],
+  [arc(0.5, 0.26, 0.26, 0.24, 90, 450), arc(0.5, 0.74, 0.32, 0.24, -90, 270)],
+  [[..arc(0.5, 0.3, 0.28, 0.27, 0, 360), (0.72, 0.98)]],
+]
+
+///|
+/// Draws one digit into 28×28 bytes that start at `offset`.
+fn draw(
+  pixels : FixedArray[Byte],
+  offset : Int32,
+  shape : Array[Line],
+  random : @random.Rand,
+) -> Unit {
+  let around = (size : Double) => (random.double() - 0.5) * 2 * size
+  let (angle, slant) = (around(0.25), around(0.3))
+  let (width, height) = (16.0 + around(3), 19.0 + around(1))
+  let radius = 1.4 + around(0.5)
+  let (c, s) = (@math.cos(angle), @math.sin(angle))
+  let lines = shape.map(line => {
+    line.map(p => {
+      let x = (p.0 + slant * (0.5 - p.1) + around(0.025)) * width
+      let y = (p.1 + around(0.025)) * height
+      (c * x - s * y, s * x + c * y)
+    })
+  })
+  // Like in MNIST, the center of mass is in the middle.
+  let mut mass = 0.0
+  let mut mass_x = 0.0
+  let mut mass_y = 0.0
+  for line in lines {
+    for i in 1..<line.length() {
+      let (a, b) = (line[i - 1], line[i])
+      let length = @math.hypot(b.0 - a.0, b.1 - a.1)
+      mass += length
+      mass_x += length * (a.0 + b.0) / 2
+      mass_y += length * (a.1 + b.1) / 2
+    }
+  }
+  let (dx, dy) = (14.0 - mass_x / mass, 14.0 - mass_y / mass)
+  for line in lines {
+    for i in 1..<line.length() {
+      let (ax, ay) = (line[i - 1].0 + dx, line[i - 1].1 + dy)
+      let (ux, uy) = (line[i].0 + dx - ax, line[i].1 + dy - ay)
+      let square = Double::max(ux * ux + uy * uy, 1.0e-9)
+      let low = (a : Double, u : Double) => {
+        Int32::max((Double::min(a, a + u) - 3).to_int(), 0)
+      }
+      let high = (a : Double, u : Double) => {
+        Int32::min((Double::max(a, a + u) + 4).to_int(), 28)
+      }
+      for y in low(ay, uy)..<high(ay, uy) {
+        for x in low(ax, ux)..<high(ax, ux) {
+          let (px, py) = (x.to_double() + 0.5 - ax, y.to_double() + 0.5 - ay)
+          let t = ((px * ux + py * uy) / square).clamp(min=0, max=1)
+          let distance = @math.hypot(px - t * ux, py - t * uy)
+          let ink = (radius + 0.5 - distance).clamp(min=0, max=1) * 255
+          let at = offset + y * 28 + x
+          if ink.to_int() > pixels[at].to_int() {
+            pixels[at] = ink.to_int().to_byte()
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+async fn main {
+  let random = @random.Rand()
+  let image = @images.Gray::new(@images.rect(0, 0, 784, COUNT))
+  let labels = FixedArray::make(COUNT * 10, b'\x00')
+  for i in 0..<COUNT {
+    let digit = random.int(limit=10)
+    labels[i * 10 + digit] = b'\x01'
+    draw(image.pix, i * 784, shapes[digit], random)
+  }
+  let directory = "_build/generated-digits"
+  @fs.mkdir(directory, recursive=true, allow_existing=true)
+  let png = @png.encode(Gray(image), level=BestSpeed)
+  @fs.write_binary("\{directory}/mnist_images.png", png)
+  @fs.write_binary(
+    "\{directory}/mnist_labels_uint8",
+    Bytes::makei(labels.length(), i => labels[i]),
+  )
+  println("\{COUNT} digits, \{png.length()} bytes")
+}

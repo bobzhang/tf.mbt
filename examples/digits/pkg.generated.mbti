@@ -1,0 +1,15 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/examples/digits"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Digits
+
+type Trainer
+
+// Type aliases
+
+// Traits

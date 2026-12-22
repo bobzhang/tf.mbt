@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Reading handwritten digits</title>
+<link rel="stylesheet" href="../demo.css">
+<style>
+  #drawing { background: #fff; touch-action: none; }
+  #answer { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
+  .bars, .wrong { list-style: none; padding: 0; margin: 0 0 16px; }
+  .bars li { display: grid; grid-template-columns: 1.2em 1fr 3.5em; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
+  .bars b { font-weight: 400; color: var(--dim); }
+  .bars div { height: 10px; border-radius: 3px; background: light-dark(#eceef1, #262a31); overflow: hidden; }
+  .bars i { display: block; height: 100%; width: 0; background: var(--dim); }
+  .bars span { text-align: right; color: var(--dim); }
+  .bars .best i { background: var(--accent); }
+  .bars .best b, .bars .best span { color: inherit; font-weight: 600; }
+  .seen-as { display: flex; gap: 10px; align-items: center; margin: 8px 0 0; }
+  .seen-as canvas { width: 56px; height: 56px; border: 1px solid var(--edge); border-radius: 4px; }
+  h2 { font-size: 17px; margin: 24px 0 8px; }
+  .wrong { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 12px; min-height: 96px; }
+  .wrong li { font-size: 13px; text-align: center; }
+  .wrong canvas { width: 100%; max-width: 84px; display: block; margin: 0 auto 2px; border: 1px solid var(--edge); border-radius: 4px; }
+</style>
+<nav><a href="../index.html">All demos</a></nav>
+<h1>Reading handwritten digits</h1>
+<p>A small network is learning to read right now, on your GPU, from 55,000 digits that people
+wrote by hand. Draw one yourself. The answer gets better while it learns, usually within
+seconds.</p>
+<p id="status" class="notice" role="status" hidden></p>
+<div class="demo">
+  <div class="stage">
+    <canvas id="drawing" class="stage-canvas" width="560" height="560" aria-label="Draw a digit here"></canvas>
+    <div class="seen-as dim"><canvas id="preview" class="pixels" width="28" height="28"></canvas> What the network sees</div>
+  </div>
+  <div class="side">
+    <p id="answer" role="status">Draw a digit</p>
+    <ol id="bars" class="bars" start="0">
+        <li><b>0</b><div><i></i></div><span></span></li>
+        <li><b>1</b><div><i></i></div><span></span></li>
+        <li><b>2</b><div><i></i></div><span></span></li>
+        <li><b>3</b><div><i></i></div><span></span></li>
+        <li><b>4</b><div><i></i></div><span></span></li>
+        <li><b>5</b><div><i></i></div><span></span></li>
+        <li><b>6</b><div><i></i></div><span></span></li>
+        <li><b>7</b><div><i></i></div><span></span></li>
+        <li><b>8</b><div><i></i></div><span></span></li>
+        <li><b>9</b><div><i></i></div><span></span></li>
+    </ol>
+    <div class="controls">
+      <button id="clear">Clear</button>
+      <button id="restart">Learn from scratch</button>
+      <label><input type="checkbox" id="train" checked> Keep learning</label>
+    </div>
+    <dl>
+      <dt>State</dt><dd id="state">Loading the digits (11 MB)</dd>
+      <dt>Right in tests</dt><dd id="accuracy">–</dd>
+      <dt>Digits seen</dt><dd id="seen">0</dd>
+      <dt>Time spent learning</dt><dd id="time">–</dd>
+      <dt>Loss</dt><dd id="loss">–</dd>
+      <dt>Tensors</dt><dd id="tensors">–</dd>
+    </dl>
+    <canvas id="losses" class="plot"></canvas>
+  </div>
+</div>
+<h2>Digits it still gets wrong</h2>
+<p class="dim">These are from 10,000 others that it never learns from.</p>
+<ul id="wrong" class="wrong"></ul>
+<p class="dim">The digits are the MNIST database by Yann LeCun, Corinna Cortes and Christopher
+Burges, loaded from Google's tutorials for TensorFlow.js. What you draw stays on your
+computer.</p>
+<script src="../webgpu.js"></script>
+<script src="/_build/js/release/build/examples/digits/digits.js"></script>
+</html>

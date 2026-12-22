@@ -162,9 +162,13 @@ These pages need a browser with WebGPU:
   together, and to repair it.
 - `examples/writer`: a small GPT that learns to write MoonBit from the sources of this
   repository, and shows what it writes in the meantime.
+- `examples/digits`: a convolutional network learns to read handwritten digits, and guesses
+  what you draw. The page loads the MNIST database (11 MB) from Google's tutorials for
+  TensorFlow.js. `moon run --release --target native examples/digits/generate.mbtx` makes
+  simple digits to try it without; see there.
 
 ```
-moon build --release --target js examples/fluid examples/automaton examples/writer
+moon build --release --target js examples/fluid examples/automaton examples/writer examples/digits
 node tools/webgpu/serve.cjs 8817
 ```
 
