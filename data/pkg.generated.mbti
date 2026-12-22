@@ -1,0 +1,134 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/data"
+
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/kernel",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn bytes(Bytes) -> Source
+
+pub fn column(dtype? : @kernel.DType, required? : Bool, default? : Value, label? : Bool) -> Column
+
+pub fn csv(Source, has_header? : Bool, column_names? : Array[String], columns? : Map[String, Column], configured_only? : Bool, delimiter? : Char, delimit_whitespace? : Bool) -> Csv raise @kernel.TfError
+
+pub fn file(String) -> Source
+
+pub fn[T : Element] from_array(Array[T]) -> Dataset[T]
+
+pub fn[T] generator(async () -> (async () -> T?), size? : Size) -> Dataset[T]
+
+pub fn text(String) -> Source
+
+pub fn url(String) -> Source
+
+pub fn[A : @tf.TensorContainer, B] zip(Dataset[A], Dataset[B]) -> Dataset[(A, B)]
+
+pub fn[T : @tf.TensorContainer] zip_all(Array[Dataset[T]]) -> Dataset[Array[T]]
+
+// Errors
+
+// Types and methods
+pub(all) struct Column {
+  dtype : @kernel.DType?
+  required : Bool
+  default : Value?
+  label : Bool
+}
+
+pub struct Csv {
+  source : Source
+  // private fields
+}
+pub async fn Csv::names(Self) -> Array[String]
+pub fn Csv::rows(Self) -> Dataset[Row]
+
+pub struct Dataset[T] {
+  size : Size
+  // private fields
+}
+pub fn[T : Batch] Dataset::batch(Self[T], Int32, small_last_batch? : Bool) -> Self[T] raise @kernel.TfError
+pub fn[T : @tf.TensorContainer, U : @tf.TensorContainer] Dataset::batch_with(Self[T], Int32, (Array[T]) -> U raise, small_last_batch? : Bool) -> Self[U] raise @kernel.TfError
+pub fn[T] Dataset::concat(Self[T], Self[T]) -> Self[T]
+pub fn[T : @tf.TensorContainer] Dataset::filter(Self[T], (T) -> Bool raise) -> Self[T]
+pub fn[T : @tf.TensorContainer, U : @tf.TensorContainer] Dataset::flat_map(Self[T], (T) -> Array[U] raise) -> Self[U]
+pub async fn[T : @tf.TensorContainer] Dataset::for_each(Self[T], async (T) -> Unit) -> Unit
+pub fn[T] Dataset::handle_errors(Self[T], (Error) -> Bool) -> Self[T]
+pub async fn[T] Dataset::iterate(Self[T], async (Stream[T]) -> Unit) -> Unit
+pub fn[T : @tf.TensorContainer, U : @tf.TensorContainer] Dataset::map(Self[T], (T) -> U raise) -> Self[U]
+pub fn[T : @tf.TensorContainer, U : @tf.TensorContainer] Dataset::map_async(Self[T], async (T) -> U, max_concurrency? : Int32) -> Self[U]
+pub fn[T : @tf.TensorContainer] Dataset::prefetch(Self[T], Int32) -> Self[T] raise @kernel.TfError
+pub fn[T] Dataset::repeat(Self[T], count? : Int32) -> Self[T]
+pub fn[T : @tf.TensorContainer] Dataset::shuffle(Self[T], Int32, seed? : Int32, reshuffle_each_iteration? : Bool) -> Self[T] raise @kernel.TfError
+pub fn[T : @tf.TensorContainer] Dataset::skip(Self[T], Int32) -> Self[T]
+pub fn[T] Dataset::take(Self[T], Int32) -> Self[T]
+pub async fn[T : @tf.TensorContainer] Dataset::to_array(Self[T]) -> Array[T]
+
+pub(all) struct Row {
+  features : Map[String, Value]
+  labels : Map[String, Value]
+}
+pub fn Row::xs(Self) -> @tf.Tensor raise @kernel.TfError
+pub fn Row::ys(Self) -> @tf.Tensor raise @kernel.TfError
+pub impl @tf.TensorContainer for Row
+pub impl Batch for Row
+pub impl Element for Row
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Size {
+  Known(Int32)
+  Infinite
+  Unknown
+}
+
+pub struct Source {
+  name : String
+  // private fields
+}
+pub fn Source::chunks(Self) -> Dataset[Bytes]
+pub fn Source::lines(Self) -> Dataset[String]
+pub fn Source::new(String, async () -> (async () -> Bytes?)) -> Self
+
+type Stream[T]
+pub fn[T] Stream::new(async () -> T?) -> Self[T]
+pub async fn[T] Stream::next(Self[T]) -> T?
+
+pub(all) enum Value {
+  Missing
+  Number(Double)
+  Text(String)
+  Tensor(@tf.Tensor)
+}
+pub fn Value::to_tensor(Self) -> @tf.Tensor raise @kernel.TfError
+pub impl @tf.TensorContainer for Value
+pub impl Batch for Value
+pub impl Element for Value
+
+// Type aliases
+
+// Traits
+pub(open) trait Batch : Element {
+  fn stack(Array[Self]) -> Self raise @kernel.TfError
+}
+pub impl Batch for @tf.Tensor
+pub impl[A : Batch] Batch for Array[A]
+pub impl[A : Batch] Batch for Map[String, A]
+pub impl[A : Batch, B : Batch] Batch for (A, B)
+pub impl[A : Batch, B : Batch, C : Batch] Batch for (A, B, C)
+
+pub(open) trait Element : @tf.TensorContainer {
+  fn share(Self) -> Self raise @kernel.TfError = _
+}
+pub impl Element for Unit
+pub impl Element for Bool
+pub impl Element for Int32
+pub impl Element for Double
+pub impl Element for String
+pub impl Element for Bytes
+pub impl Element for @tf.Tensor
+pub impl[A : Element] Element for Array[A]
+pub impl[A : Element] Element for Map[String, A]
+pub impl[A : Element, B : Element] Element for (A, B)
+pub impl[A : Element, B : Element, C : Element] Element for (A, B, C)

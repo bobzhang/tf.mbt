@@ -1,0 +1,19 @@
+import {
+  "bobzhang/tf/kernel",
+  "moonbitlang/core/math",
+  "moonbitlang/core/random",
+}
+
+#cfg(target="js")
+import {
+  "bobzhang/tf/webgpu",
+} for "test"
+
+import {
+  "moonbitlang/core/math",
+  "moonbitlang/core/string",
+} for "test"
+
+options(
+  targets: { "webgpu_setup_test.mbt": [ "js" ] },
+)

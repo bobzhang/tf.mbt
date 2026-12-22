@@ -1,0 +1,64 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/graph"
+
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/io",
+  "bobzhang/tf/kernel",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn load_graph_model(&@io.IoHandler, custom_ops? : Map[String, (OpCall) -> Array[@tf.Tensor] raise]) -> GraphModel
+
+// Errors
+
+// Types and methods
+pub struct GraphModel {
+  output_keys : Array[String]
+  version : String
+  // private fields
+}
+pub fn GraphModel::dispose(Self) -> Unit
+pub fn GraphModel::execute(Self, Map[String, @tf.Tensor], outputs? : Array[String]) -> Array[@tf.Tensor] raise
+pub async fn GraphModel::execute_async(Self, Map[String, @tf.Tensor], outputs? : Array[String]) -> Array[@tf.Tensor]
+pub fn GraphModel::from_artifacts(@io.ModelArtifacts, custom_ops? : Map[String, (OpCall) -> Array[@tf.Tensor] raise]) -> Self raise
+pub fn GraphModel::inputs(Self) -> Array[TensorInfo]
+pub fn GraphModel::metadata(Self) -> @json.Json?
+pub fn GraphModel::name_outputs(Self, Array[@tf.Tensor]) -> Map[String, @tf.Tensor]
+pub fn GraphModel::outputs(Self) -> Array[TensorInfo]
+pub fn GraphModel::predict(Self, Array[@tf.Tensor]) -> Array[@tf.Tensor] raise
+pub async fn GraphModel::predict_async(Self, Array[@tf.Tensor]) -> Array[@tf.Tensor]
+pub async fn GraphModel::save(Self, &@io.IoHandler) -> Unit
+pub fn GraphModel::weights(Self) -> Map[String, @tf.Tensor]
+
+pub struct OpCall {
+  name : String
+  op : String
+  // private fields
+}
+pub fn OpCall::dtype(Self, String) -> @kernel.DType?
+pub fn OpCall::flag(Self, String, default? : Bool) -> Bool
+pub fn OpCall::host_input(Self, Int32) -> @tf.Tensor raise
+pub fn OpCall::input(Self, Int32) -> @tf.Tensor raise @kernel.TfError
+pub fn OpCall::inputs(Self, start? : Int32, end? : Int32) -> Array[@tf.Tensor] raise @kernel.TfError
+pub fn OpCall::int(Self, String, default? : Int32) -> Int32
+pub fn OpCall::ints(Self, String) -> Array[Int32]
+pub fn OpCall::length(Self) -> Int32
+pub fn OpCall::number(Self, String, default? : Double) -> Double
+pub fn OpCall::shape(Self, String) -> Array[Int32]?
+pub fn OpCall::text(Self, String, default? : String) -> String
+pub fn OpCall::texts(Self, String) -> Array[String]
+
+pub struct TensorInfo {
+  name : String
+  key : String?
+  dtype : @kernel.DType?
+  shape : Array[Int32]?
+  // private fields
+}
+
+// Type aliases
+pub type CustomOp = (OpCall) -> Array[@tf.Tensor] raise
+
+// Traits

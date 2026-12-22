@@ -1,0 +1,13 @@
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/browser",
+  "bobzhang/tf/data",
+  "bobzhang/tf/io",
+  "bobzhang/tf/layers",
+  "bobzhang/tf/webgpu",
+  "moonbitlang/core/async",
+}
+
+supported_targets = "js"
+
+pkgtype(kind: "executable")

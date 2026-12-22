@@ -1,0 +1,69 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/browser"
+
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/data",
+  "bobzhang/tf/io",
+  "bobzhang/tf/kernel",
+}
+
+// Values
+pub fn chosen_files(String) -> Array[File] raise @kernel.TfError
+
+pub async fn draw(@tf.Tensor, Canvas, alpha? : Double) -> Unit
+
+pub fn from_pixels(Pixels, channels? : Int32) -> @tf.Tensor raise @kernel.TfError
+
+pub async fn microphone(sample_rate? : Double, fft_size? : Int32, columns? : Int32, frames? : Int32, smoothing? : Double, device_id? : String, spectrogram? : Bool, waveform? : Bool) -> Microphone
+
+pub fn model_files(Array[File]) -> @io.Files raise @kernel.TfError
+
+pub async fn webcam(video_id? : String, size? : (Int32, Int32), center_crop? : Bool, facing? : Facing, device_id? : String) -> Webcam
+
+// Errors
+
+// Types and methods
+#external
+pub type Canvas
+pub fn Canvas::by_id(String) -> Self raise @kernel.TfError
+pub fn Canvas::new(Int32, Int32) -> Self
+pub fn Canvas::pixels(Self) -> Pixels
+
+pub(all) enum Facing {
+  User
+  Environment
+}
+
+#external
+pub type File
+pub fn File::name(Self) -> String
+pub fn File::size(Self) -> Double
+pub fn File::source(Self) -> @data.Source
+
+pub struct Microphone {
+  sample_rate : Double
+  // private fields
+}
+pub async fn Microphone::capture(Self) -> Sound
+pub fn Microphone::sounds(Self) -> @data.Dataset[Sound]
+pub fn Microphone::stop(Self) -> Unit
+
+#external
+pub type Pixels
+pub fn Pixels::by_id(String) -> Self raise @kernel.TfError
+
+pub struct Sound {
+  spectrogram : @tf.Tensor?
+  waveform : @tf.Tensor?
+}
+pub impl @tf.TensorContainer for Sound
+
+type Webcam
+pub fn Webcam::capture(Self) -> @tf.Tensor raise @kernel.TfError
+pub fn Webcam::frames(Self) -> @data.Dataset[@tf.Tensor]
+pub fn Webcam::stop(Self) -> Unit
+
+// Type aliases
+
+// Traits

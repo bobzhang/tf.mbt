@@ -1,0 +1,10 @@
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/layers",
+  "bobzhang/tf/webgpu",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "-all+js"
+
+pkgtype(kind: "executable")

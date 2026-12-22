@@ -1,0 +1,8 @@
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/data",
+  "bobzhang/tf/io",
+  "moonbitlang/core/async/js_async",
+}
+
+supported_targets = "js"

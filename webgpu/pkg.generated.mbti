@@ -1,0 +1,26 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/webgpu"
+
+import {
+  "bobzhang/tf/kernel",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#external
+pub type Device
+pub async fn Device::request() -> Self?
+
+type WebGpuBackend
+pub async fn WebGpuBackend::create() -> Self?
+pub fn WebGpuBackend::errors(Self) -> Array[String]
+pub fn WebGpuBackend::fallbacks(Self) -> Map[String, Int32]
+pub fn WebGpuBackend::from_device(Device, forward_small? : Bool) -> Self
+pub impl @kernel.Backend for WebGpuBackend
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tf.mbt: saving models in the browser</title>
+<pre id="report"></pre>
+<script>
+  // moon build --release --target js tools/webgpu/storage
+  window.tfStorageReport = (line) => { document.getElementById('report').textContent += line + '\n'; };
+</script>
+<script type="module" src="/_build/js/release/build/tools/webgpu/storage/storage.js"></script>

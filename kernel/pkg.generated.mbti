@@ -1,0 +1,340 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/kernel"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const SELU_SCALE : Double = 1.0507009873554804934193349852946
+
+pub const SELU_SCALE_ALPHA : Double = 1.7580993408473768599402175208123
+
+pub fn alloc_f32(Int32) -> FixedArray[Float]
+
+pub fn alloc_i32(Int32) -> FixedArray[Int32]
+
+pub fn alloc_u8(Int32) -> FixedArray[Byte]
+
+pub fn bilinear_source(Int32, Int32, Double, Bool) -> (Int32, Int32, Double)
+
+pub fn broadcast_shape(Array[Int32], Array[Int32]) -> Array[Int32] raise TfError
+
+pub fn broadcast_strides(Array[Int32], Array[Int32]) -> Array[Int32]
+
+pub fn infer_shape(Int32, Array[Int32]) -> Array[Int32] raise TfError
+
+pub fn nearest_source(Int32, Int32, Double, Bool, Bool) -> Int32
+
+pub fn normalize_axes(Array[Int32], Int32) -> Array[Int32] raise TfError
+
+pub fn normalize_axis(Int32, Int32) -> Int32 raise TfError
+
+pub fn reduced_shape(Array[Int32], Array[Int32], Bool) -> Array[Int32]
+
+pub fn reduction_axes(Array[Int32], Array[Int32]) -> Array[Int32]
+
+pub fn resize_scale(Int32, Int32, Bool) -> Double
+
+pub fn show_shape(Array[Int32]) -> String
+
+pub fn simd_backend() -> &Backend?
+
+pub fn size_of(Array[Int32]) -> Int32
+
+pub fn strides_of(Array[Int32]) -> Array[Int32]
+
+pub fn undo_permutation(Array[Int32]) -> Array[Int32]
+
+pub fn upcast_type(DType, DType) -> DType raise TfError
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror TfError {
+  ShapeMismatch(String)
+  InvalidArgument(String)
+  Unsupported(String)
+  Disposed(String)
+}
+pub fn TfError::message(Self) -> String
+pub impl Show for TfError
+
+// Types and methods
+type Alea
+pub fn Alea::new(String) -> Self
+pub fn Alea::next(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BinaryOp {
+  Add
+  Sub
+  Mul
+  RealDiv
+  FloorDiv
+  Mod
+  Pow
+  Maximum
+  Minimum
+  SquaredDifference
+  Atan2
+  Prelu
+  EluGrad
+  Equal
+  NotEqual
+  Less
+  LessEqual
+  Greater
+  GreaterEqual
+  LogicalAnd
+  LogicalOr
+  BitwiseAnd
+}
+
+pub(all) enum Buffer {
+  F32(FixedArray[Float])
+  I32(FixedArray[Int32])
+  Bool(FixedArray[Byte])
+  Complex64(FixedArray[Float], FixedArray[Float])
+  Str(FixedArray[String])
+}
+pub fn Buffer::copy(Self) -> Self raise TfError
+pub fn Buffer::dtype(Self) -> DType
+pub fn Buffer::ints(Self) -> FixedArray[Int32] raise TfError
+pub fn Buffer::length(Self) -> Int32
+pub fn Buffer::seal(DType, FixedArray[Double]) -> Self
+pub fn Buffer::take(Self, FixedArray[Int32]) -> Self
+pub fn Buffer::view(Self) -> FixedArray[Double] raise TfError
+pub fn Buffer::zeros(DType, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConvInfo {
+  batch : Int32
+  in_channels : Int32
+  out_channels : Int32
+  in_size : Array[Int32]
+  out_size : Array[Int32]
+  filter_size : Array[Int32]
+  effective_filter_size : Array[Int32]
+  strides : Array[Int32]
+  dilations : Array[Int32]
+  pad_before : Array[Int32]
+  pad_after : Array[Int32]
+  format : DataFormat
+  in_shape : Array[Int32]
+  out_shape : Array[Int32]
+  filter_shape : Array[Int32]
+}
+pub fn ConvInfo::layout(Self, output~ : Bool) -> (Int32, Array[Int32], Int32)
+pub fn ConvInfo::new(Array[Int32], Array[Int32], strides~ : Array[Int32], dilations~ : Array[Int32], pad~ : Pad, rounding? : Rounding, depthwise? : Bool, format? : DataFormat) -> Self raise TfError
+pub fn ConvInfo::pool(Array[Int32], Array[Int32], strides~ : Array[Int32], dilations~ : Array[Int32], pad~ : Pad, rounding? : Rounding, format? : DataFormat) -> Self raise TfError
+
+pub(all) struct CpuBackend {
+}
+pub impl Backend for CpuBackend
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum DType {
+  F32
+  I32
+  Bool
+  Complex64
+  Str
+}
+pub fn DType::byte_size(Self) -> Int32
+pub fn DType::from_name(String) -> Self raise TfError
+pub fn DType::name(Self) -> String
+
+pub(all) enum Data {
+  Host(Buffer)
+  Handle(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DataFormat {
+  ChannelsLast
+  ChannelsFirst
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FillMode {
+  Constant
+  Reflect
+  Wrap
+  Nearest
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Interpolation {
+  Nearest
+  Bilinear
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Kernel {
+  Unary(UnaryOp)
+  Binary(BinaryOp)
+  Cast(DType)
+  Select
+  Reduce(ReduceOp, axes~ : Array[Int32])
+  ArgMax(axis~ : Int32)
+  ArgMin(axis~ : Int32)
+  Cumsum(axis~ : Int32, exclusive~ : Bool, reverse~ : Bool)
+  Cumprod(axis~ : Int32, exclusive~ : Bool, reverse~ : Bool)
+  Softmax
+  LogSoftmax
+  Identity
+  Reshape(Array[Int32])
+  Transpose(Array[Int32])
+  BroadcastTo(Array[Int32])
+  Slice(begin~ : Array[Int32], size~ : Array[Int32])
+  Concat(axis~ : Int32)
+  Pad(Array[(Int32, Int32)], value~ : Double)
+  Tile(Array[Int32])
+  Reverse(axes~ : Array[Int32])
+  Gather(axis~ : Int32, batch_dims~ : Int32)
+  GatherNd
+  ScatterNd(Array[Int32])
+  TensorScatterUpdate
+  SparseToDense(Array[Int32])
+  OneHot(depth~ : Int32, on~ : Double, off~ : Double, dtype~ : DType)
+  UnsortedSegmentSum(num_segments~ : Int32)
+  TopK(k~ : Int32)
+  Unique(axis~ : Int32)
+  SearchSorted(right~ : Bool)
+  Bincount(size~ : Int32, binary_output~ : Bool)
+  MatMul(transpose_a~ : Bool, transpose_b~ : Bool)
+  Conv(ConvInfo)
+  ConvBackpropInput(ConvInfo)
+  ConvBackpropFilter(ConvInfo)
+  DepthwiseConv(ConvInfo)
+  DepthwiseConvBackpropInput(ConvInfo)
+  DepthwiseConvBackpropFilter(ConvInfo)
+  MaxPool(ConvInfo)
+  MaxPoolGrad(ConvInfo)
+  MaxPoolWithArgmax(ConvInfo, include_batch~ : Bool)
+  AvgPool(ConvInfo)
+  AvgPoolGrad(ConvInfo)
+  Dilation2D(ConvInfo)
+  Dilation2DBackpropInput(ConvInfo)
+  Dilation2DBackpropFilter(ConvInfo)
+  BatchNorm(epsilon~ : Double)
+  LRN(depth_radius~ : Int32, bias~ : Double, alpha~ : Double, beta~ : Double)
+  LRNGrad(depth_radius~ : Int32, bias~ : Double, alpha~ : Double, beta~ : Double)
+  Multinomial(num_samples~ : Int32, seed~ : String)
+  Resize(Interpolation, size~ : (Int32, Int32), align_corners~ : Bool, half_pixel_centers~ : Bool)
+  ResizeGrad(Interpolation, align_corners~ : Bool, half_pixel_centers~ : Bool)
+  CropAndResize(Interpolation, size~ : (Int32, Int32), extrapolation_value~ : Double)
+  RotateWithOffset(radians~ : Double, fill~ : Array[Double], center~ : (Double, Double))
+  Transform(Interpolation, fill_mode~ : FillMode, fill_value~ : Double, size~ : (Int32, Int32))
+  NonMaxSuppression(max_output_size~ : Int32, iou_threshold~ : Double, score_threshold~ : Double, soft_nms_sigma~ : Double, pad~ : Bool)
+  Complex
+  Real
+  Imag
+  ComplexAbs
+  FFT(inverse~ : Bool)
+  SparseFillEmptyRows
+  SparseReshape
+  SparseSegment(mean~ : Bool)
+  StringNGrams(separator~ : String, widths~ : Array[Int32], left_pad~ : String, right_pad~ : String, pad_width~ : Int32, preserve_short~ : Bool)
+  StringSplit(skip_empty~ : Bool)
+  StringToHashBucket(buckets~ : Int32)
+  RegexReplace(pattern~ : String, rewrite~ : String, all~ : Bool)
+  RaggedRange
+  RaggedGather
+  RaggedToDense(Array[Partition])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Pad {
+  Same
+  Valid
+  Num(Int32)
+  Explicit(Array[(Int32, Int32)])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Partition {
+  FirstDimSize
+  ValueRowIds
+  RowSplits
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReduceOp {
+  Sum
+  Prod
+  Mean
+  Max
+  Min
+  All
+  Any
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Rounding {
+  Floor
+  Round
+  Ceil
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnaryOp {
+  Abs
+  Acos
+  Acosh
+  Asin
+  Asinh
+  Atan
+  Atanh
+  Ceil
+  Cos
+  Cosh
+  Elu
+  Erf
+  Exp
+  Expm1
+  Floor
+  Log
+  Log1p
+  Neg
+  Reciprocal
+  Relu
+  Relu6
+  Round
+  Rsqrt
+  Selu
+  Sigmoid
+  Sign
+  Sin
+  Sinh
+  Softplus
+  Sqrt
+  Square
+  Tan
+  Tanh
+  IsFinite
+  IsInf
+  IsNaN
+  LogicalNot
+  Step(Double)
+  LeakyRelu(Double)
+  ClipByValue(Double, Double)
+}
+
+pub(all) struct Value {
+  dtype : DType
+  shape : Array[Int32]
+  data : Data
+}
+pub fn Value::host(Array[Int32], Buffer) -> Self
+
+// Type aliases
+
+// Traits
+pub(open) trait Backend {
+  fn run(Self, Kernel, Array[Value]) -> Array[Value] raise TfError
+  fn upload(Self, Buffer) -> Data = _
+  fn download(Self, Data) -> Buffer raise TfError = _
+  async fn read(Self, Data) -> Buffer = _
+  fn dispose(Self, Data) -> Unit = _
+}

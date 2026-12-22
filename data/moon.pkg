@@ -1,0 +1,38 @@
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/kernel",
+  "moonbitlang/core/async",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/double",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/random",
+  "moonbitlang/core/string",
+}
+
+#cfg(target="js")
+import {
+  "moonbitlang/core/async/js_async",
+}
+
+#cfg(any(target="native", target="wasm"))
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+}
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/encoding/utf8",
+} for "test"
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+options(
+  targets: {
+    "source_js.mbt": [ "js" ],
+    "source_native.mbt": [ "native", "wasm" ],
+    "source_none.mbt": [ "wasm-gc" ],
+  },
+)

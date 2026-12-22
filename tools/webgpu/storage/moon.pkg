@@ -1,0 +1,9 @@
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/io",
+  "bobzhang/tf/layers",
+}
+
+supported_targets = "js"
+
+pkgtype(kind: "executable")

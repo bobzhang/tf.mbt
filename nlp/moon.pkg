@@ -1,0 +1,14 @@
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/layers",
+  "moonbitlang/core/encoding/utf8",
+}
+
+#cfg(target="js")
+import {
+  "bobzhang/tf/webgpu",
+} for "test"
+
+options(
+  targets: { "webgpu_setup_test.mbt": [ "js" ] },
+)

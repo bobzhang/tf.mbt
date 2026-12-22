@@ -1,0 +1,484 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf"
+
+import {
+  "bobzhang/tf/kernel",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn absolute_difference(Tensor, Tensor, weights? : Tensor, reduction? : Reduction) -> Tensor raise @kernel.TfError
+
+pub fn adadelta(learning_rate? : Double, rho? : Double, epsilon? : Double) -> Optimizer
+
+pub fn adagrad(Double, initial_accumulator_value? : Double) -> Optimizer
+
+pub fn adam(learning_rate? : Double, beta1? : Double, beta2? : Double, epsilon? : Double) -> Optimizer
+
+pub fn adamax(learning_rate? : Double, beta1? : Double, beta2? : Double, epsilon? : Double, decay? : Double) -> Optimizer
+
+pub fn add_n(Array[Tensor]) -> Tensor raise @kernel.TfError
+
+pub fn basic_lstm_cell(Double, Tensor, Tensor, Tensor, Tensor, Tensor) -> (Tensor, Tensor) raise @kernel.TfError
+
+pub fn complex(Tensor, Tensor) -> Tensor raise @kernel.TfError
+
+pub fn compute_weighted_loss(Tensor, weights? : Tensor, reduction? : Reduction) -> Tensor raise @kernel.TfError
+
+pub fn concat(Array[Tensor], axis? : Int32) -> Tensor raise @kernel.TfError
+
+pub fn confusion_matrix(Tensor, Tensor, Int32) -> Tensor raise @kernel.TfError
+
+pub fn cosine_distance(Tensor, Tensor, Int32, weights? : Tensor, reduction? : Reduction) -> Tensor raise @kernel.TfError
+
+pub fn custom_grad((Array[Tensor], (Tensor) -> Tensor) -> (Tensor, (Tensor) -> Array[Tensor] raise) raise, Array[Tensor]) -> Tensor raise
+
+pub fn[T : TensorContainer] dispose(T) -> Unit
+
+pub fn dispose_variables() -> Unit
+
+pub fn einsum(String, Array[Tensor]) -> Tensor raise @kernel.TfError
+
+pub fn eye(Int32, cols? : Int32, batch_shape? : Array[Int32], dtype? : @kernel.DType) -> Tensor raise @kernel.TfError
+
+pub fn fill(Array[Int32], Double, dtype? : @kernel.DType) -> Tensor raise @kernel.TfError
+
+pub fn from_pixel_data(BytesView, width~ : Int32, height~ : Int32, channels? : Int32) -> Tensor raise @kernel.TfError
+
+pub fn get_backend() -> String
+
+pub fn grad((Tensor) -> Tensor raise) -> (Tensor) -> Tensor raise
+
+pub fn grads((Array[Tensor]) -> Tensor raise) -> (Array[Tensor]) -> Array[Tensor] raise
+
+pub fn hamming_window(Int32) -> Tensor raise @kernel.TfError
+
+pub fn hann_window(Int32) -> Tensor raise @kernel.TfError
+
+pub fn hinge_loss(Tensor, Tensor, weights? : Tensor, reduction? : Reduction) -> Tensor raise @kernel.TfError
+
+pub fn huber_loss(Tensor, Tensor, weights? : Tensor, delta? : Double, reduction? : Reduction) -> Tensor raise @kernel.TfError
+
+pub fn linspace(Double, Double, Int32) -> Tensor raise @kernel.TfError
+
+pub fn log_loss(Tensor, Tensor, weights? : Tensor, epsilon? : Double, reduction? : Reduction) -> Tensor raise @kernel.TfError
+
+pub fn lower_bound(Tensor, Tensor) -> Tensor raise @kernel.TfError
+
+pub fn mean_squared_error(Tensor, Tensor, weights? : Tensor, reduction? : Reduction) -> Tensor raise @kernel.TfError
+
+pub fn memory() -> MemoryInfo
+
+pub fn meshgrid(Tensor, Tensor, ij? : Bool) -> (Tensor, Tensor) raise @kernel.TfError
+
+pub fn momentum(Double, Double, nesterov? : Bool) -> Optimizer
+
+pub fn moving_average(Tensor, Tensor, Double, step? : Int32) -> Tensor raise @kernel.TfError
+
+pub fn multi_rnn_cell(Array[(Tensor, Tensor, Tensor) -> (Tensor, Tensor) raise @kernel.TfError], Tensor, Array[Tensor], Array[Tensor]) -> (Array[Tensor], Array[Tensor]) raise @kernel.TfError
+
+pub fn[T : TensorContainer] no_grad(() -> T raise?) -> T raise?
+
+pub fn non_max_suppression(Tensor, Tensor, Int32, iou_threshold? : Double, score_threshold? : Double) -> Tensor raise @kernel.TfError
+
+pub fn non_max_suppression_padded(Tensor, Tensor, Int32, iou_threshold? : Double, score_threshold? : Double) -> (Tensor, Tensor) raise @kernel.TfError
+
+pub fn non_max_suppression_with_score(Tensor, Tensor, Int32, iou_threshold? : Double, score_threshold? : Double, soft_nms_sigma? : Double) -> (Tensor, Tensor) raise @kernel.TfError
+
+pub fn ones(Array[Int32], dtype? : @kernel.DType) -> Tensor raise @kernel.TfError
+
+pub fn[T] profile(() -> T raise?) -> (T, Array[KernelRecord]) raise?
+
+pub fn ragged_range(Tensor, Tensor, Tensor) -> Ragged raise @kernel.TfError
+
+pub fn ragged_to_dense(Tensor, Array[(@kernel.Partition, Tensor)], shape? : Array[Int32], default_value? : Tensor) -> Tensor raise @kernel.TfError
+
+pub fn random_gamma(Array[Int32], Double, beta? : Double, dtype? : @kernel.DType, seed? : Int32) -> Tensor raise @kernel.TfError
+
+pub fn random_normal(Array[Int32], mean? : Double, std_dev? : Double, dtype? : @kernel.DType, seed? : Int32) -> Tensor raise @kernel.TfError
+
+pub fn random_uniform(Array[Int32], min? : Double, max? : Double, dtype? : @kernel.DType, seed? : Int32) -> Tensor raise @kernel.TfError
+
+pub fn range(Double, Double, step? : Double, dtype? : @kernel.DType) -> Tensor raise @kernel.TfError
+
+pub fn register_backend(String, &@kernel.Backend, priority? : Int32) -> Unit
+
+pub fn rmsprop(Double, decay? : Double, momentum? : Double, epsilon? : Double, centered? : Bool) -> Optimizer
+
+pub fn scalar(Double, dtype? : @kernel.DType) -> Tensor
+
+pub fn scatter_nd(Tensor, Tensor, Array[Int32]) -> Tensor raise @kernel.TfError
+
+pub fn search_sorted(Tensor, Tensor, right? : Bool) -> Tensor raise @kernel.TfError
+
+pub fn set_backend(String) -> Unit raise @kernel.TfError
+
+pub fn sgd(Double) -> Optimizer
+
+pub fn sigmoid_cross_entropy(Tensor, Tensor, weights? : Tensor, label_smoothing? : Double, reduction? : Reduction) -> Tensor raise @kernel.TfError
+
+pub fn softmax_cross_entropy(Tensor, Tensor, weights? : Tensor, label_smoothing? : Double, reduction? : Reduction) -> Tensor raise @kernel.TfError
+
+pub fn sparse_fill_empty_rows(Tensor, Tensor, Tensor, Tensor) -> FilledRows raise @kernel.TfError
+
+pub fn sparse_reshape(Tensor, Tensor, Tensor) -> (Tensor, Tensor) raise @kernel.TfError
+
+pub fn sparse_segment_mean(Tensor, Tensor, Tensor) -> Tensor raise @kernel.TfError
+
+pub fn sparse_segment_sum(Tensor, Tensor, Tensor) -> Tensor raise @kernel.TfError
+
+pub fn sparse_to_dense(Tensor, Tensor, Array[Int32], default_value? : Double) -> Tensor raise @kernel.TfError
+
+pub fn stack(Array[Tensor], axis? : Int32) -> Tensor raise @kernel.TfError
+
+pub fn string_n_grams(Tensor, Tensor, separator~ : String, widths~ : Array[Int32], left_pad? : String, right_pad? : String, pad_width? : Int32, preserve_short? : Bool) -> NGrams raise @kernel.TfError
+
+pub fn string_tensor(Array[String], shape? : Array[Int32]) -> Tensor raise @kernel.TfError
+
+pub fn[T : TensorLike] tensor(T, shape? : Array[Int32], dtype? : @kernel.DType) -> Tensor raise @kernel.TfError
+
+pub fn[T : TensorContainer] tidy(() -> T raise?) -> T raise?
+
+pub fn truncated_normal(Array[Int32], mean? : Double, std_dev? : Double, dtype? : @kernel.DType, seed? : Int32) -> Tensor raise @kernel.TfError
+
+pub fn upper_bound(Tensor, Tensor) -> Tensor raise @kernel.TfError
+
+pub fn value_and_grad((Tensor) -> Tensor raise) -> (Tensor) -> (Tensor, Tensor) raise
+
+pub fn value_and_grads((Array[Tensor]) -> Tensor raise, Array[Tensor], dy? : Tensor) -> (Tensor, Array[Tensor]) raise
+
+pub fn variable(Tensor, trainable? : Bool, name? : String) -> Variable raise @kernel.TfError
+
+pub fn variable_grads(() -> Tensor raise, variables? : Array[Variable]) -> (Tensor, Array[(Variable, Tensor)]) raise
+
+pub fn zeros(Array[Int32], dtype? : @kernel.DType) -> Tensor raise @kernel.TfError
+
+// Errors
+
+// Types and methods
+pub(all) struct FilledRows {
+  indices : Tensor
+  values : Tensor
+  empty_row_indicator : Tensor
+  reverse_index_map : Tensor
+}
+pub impl TensorContainer for FilledRows
+
+pub struct KernelRecord {
+  name : String
+  input_shapes : Array[Array[Int32]]
+  output_shapes : Array[Array[Int32]]
+  bytes_added : Int32
+  total_bytes : Int32
+}
+
+pub struct MemoryInfo {
+  num_tensors : Int32
+  num_data_buffers : Int32
+  num_bytes : Int32
+}
+
+pub(all) struct NGrams {
+  n_grams : Tensor
+  splits : Tensor
+}
+pub impl TensorContainer for NGrams
+
+pub(all) enum Norm {
+  Euclidean
+  L1
+  Inf
+  NegInf
+}
+
+pub struct Optimizer {
+  mut learning_rate : Double
+  mut iterations : Int32
+  // private fields
+}
+pub fn Optimizer::apply_gradients(Self, Array[(Variable, Tensor)]) -> Unit raise @kernel.TfError
+pub fn Optimizer::config(Self) -> (String, Map[String, @json.Json])
+pub fn Optimizer::dispose(Self) -> Unit
+pub fn Optimizer::minimize(Self, () -> Tensor raise, variables? : Array[Variable]) -> Tensor raise
+pub fn Optimizer::set_learning_rate(Self, Double) -> Unit
+pub fn Optimizer::set_state(Self, Array[Variable], Array[Tensor]) -> Unit raise @kernel.TfError
+pub fn Optimizer::state(Self, Array[(String, Variable)]) -> Array[(String, Tensor)] raise @kernel.TfError
+
+pub(all) struct Ragged {
+  splits : Array[Tensor]
+  values : Tensor
+}
+pub fn Ragged::gather(Self, Tensor) -> Self raise @kernel.TfError
+pub impl TensorContainer for Ragged
+
+pub(all) enum Reduction {
+  NoReduction
+  Mean
+  Sum
+  SumByNonzeroWeights
+}
+
+pub(all) struct Sparse {
+  indices : Tensor
+  values : Tensor
+  shape : Tensor
+}
+pub impl TensorContainer for Sparse
+
+pub struct Tensor {
+  id : Int32
+  dtype : @kernel.DType
+  shape : Array[Int32]
+  // private fields
+}
+pub fn Tensor::abs(Self) -> Self raise @kernel.TfError
+pub fn Tensor::acos(Self) -> Self raise @kernel.TfError
+pub fn Tensor::acosh(Self) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::add(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::all(Self, axis? : Array[Int32], keep_dims? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::any(Self, axis? : Array[Int32], keep_dims? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::arg_max(Self, axis? : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::arg_min(Self, axis? : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::asin(Self) -> Self raise @kernel.TfError
+pub fn Tensor::asinh(Self) -> Self raise @kernel.TfError
+pub fn Tensor::atan(Self) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::atan2(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::atanh(Self) -> Self raise @kernel.TfError
+pub fn Tensor::avg_pool(Self, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], format? : @kernel.DataFormat, rounding? : @kernel.Rounding) -> Self raise @kernel.TfError
+pub fn Tensor::avg_pool3d(Self, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, format? : @kernel.DataFormat, rounding? : @kernel.Rounding) -> Self raise @kernel.TfError
+pub fn Tensor::band_part(Self, Int32, Int32) -> Self raise @kernel.TfError
+pub fn Tensor::batch_norm(Self, Self, Self, offset? : Self, scale? : Self, epsilon? : Double) -> Self raise @kernel.TfError
+pub fn Tensor::batch_to_space_nd(Self, Array[Int32], Array[(Int32, Int32)]) -> Self raise @kernel.TfError
+pub fn Tensor::bincount(Self, Int32, weights? : Self, binary_output? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::bitwise_and(Self, Self) -> Self raise @kernel.TfError
+pub fn Tensor::boolean_mask(Self, Self, axis? : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::bools(Self) -> Array[Bool] raise @kernel.TfError
+pub fn Tensor::broadcast_to(Self, Array[Int32]) -> Self raise @kernel.TfError
+pub fn Tensor::buffer(Self) -> @kernel.Buffer raise @kernel.TfError
+pub fn Tensor::cast(Self, @kernel.DType) -> Self raise @kernel.TfError
+pub fn Tensor::ceil(Self) -> Self raise @kernel.TfError
+pub fn Tensor::clip_by_value(Self, Double, Double) -> Self raise @kernel.TfError
+pub fn Tensor::clone(Self) -> Self raise @kernel.TfError
+pub fn Tensor::conv1d(Self, Self, stride? : Int32, pad? : @kernel.Pad, dilation? : Int32, format? : @kernel.DataFormat, rounding? : @kernel.Rounding) -> Self raise @kernel.TfError
+pub fn Tensor::conv2d(Self, Self, strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], format? : @kernel.DataFormat, rounding? : @kernel.Rounding) -> Self raise @kernel.TfError
+pub fn Tensor::conv2d_transpose(Self, Self, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], format? : @kernel.DataFormat) -> Self raise @kernel.TfError
+pub fn Tensor::conv3d(Self, Self, strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], format? : @kernel.DataFormat) -> Self raise @kernel.TfError
+pub fn Tensor::conv3d_transpose(Self, Self, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad) -> Self raise @kernel.TfError
+pub fn Tensor::cos(Self) -> Self raise @kernel.TfError
+pub fn Tensor::cosh(Self) -> Self raise @kernel.TfError
+pub fn Tensor::crop_and_resize(Self, Self, Self, (Int32, Int32), interpolation? : @kernel.Interpolation, extrapolation_value? : Double) -> Self raise @kernel.TfError
+pub fn Tensor::cumprod(Self, axis? : Int32, exclusive? : Bool, reverse? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::cumsum(Self, axis? : Int32, exclusive? : Bool, reverse? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::data(Self) -> Array[Double] raise @kernel.TfError
+pub fn Tensor::depth_to_space(Self, Int32, format? : @kernel.DataFormat) -> Self raise @kernel.TfError
+pub fn Tensor::depthwise_conv2d(Self, Self, strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], format? : @kernel.DataFormat, rounding? : @kernel.Rounding) -> Self raise @kernel.TfError
+pub fn Tensor::diag(Self) -> Self raise @kernel.TfError
+pub fn Tensor::dilation2d(Self, Self, strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32]) -> Self raise @kernel.TfError
+pub fn Tensor::dispose(Self) -> Unit
+pub fn[B : Operand] Tensor::div(Self, B) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::div_no_nan(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::dot(Self, Self) -> Self raise @kernel.TfError
+pub fn Tensor::dropout(Self, Double, noise_shape? : Array[Int32], seed? : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::elu(Self) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::equal(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::erf(Self) -> Self raise @kernel.TfError
+pub fn Tensor::exp(Self) -> Self raise @kernel.TfError
+pub fn Tensor::expand_dims(Self, axis? : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::expm1(Self) -> Self raise @kernel.TfError
+pub fn Tensor::fft(Self) -> Self raise @kernel.TfError
+pub fn Tensor::flatten(Self) -> Self raise @kernel.TfError
+pub fn Tensor::flip_left_right(Self) -> Self raise @kernel.TfError
+pub fn Tensor::floor(Self) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::floor_div(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::frame(Self, Int32, Int32, pad_end? : Bool, pad_value? : Double) -> Self raise @kernel.TfError
+pub fn Tensor::from_buffer(@kernel.Buffer, Array[Int32]) -> Self raise @kernel.TfError
+pub fn Tensor::gather(Self, Self, axis? : Int32, batch_dims? : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::gather_nd(Self, Self) -> Self raise @kernel.TfError
+pub fn Tensor::gram_schmidt(Self) -> Self raise @kernel.TfError
+pub fn Tensor::grayscale_to_rgb(Self) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::greater(Self, B) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::greater_equal(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::ifft(Self) -> Self raise @kernel.TfError
+pub fn Tensor::imag(Self) -> Self raise @kernel.TfError
+pub fn Tensor::in_top_k(Self, Self, k? : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::ints(Self) -> Array[Int32] raise @kernel.TfError
+pub fn Tensor::irfft(Self) -> Self raise @kernel.TfError
+pub fn Tensor::is_disposed(Self) -> Bool
+pub fn Tensor::is_finite(Self) -> Self raise @kernel.TfError
+pub fn Tensor::is_inf(Self) -> Self raise @kernel.TfError
+pub fn Tensor::is_nan(Self) -> Self raise @kernel.TfError
+pub fn Tensor::item(Self) -> Double raise @kernel.TfError
+pub fn Tensor::keep(Self) -> Self
+pub fn Tensor::leaky_relu(Self, alpha? : Double) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::less(Self, B) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::less_equal(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::local_response_normalization(Self, depth_radius? : Int32, bias? : Double, alpha? : Double, beta? : Double) -> Self raise @kernel.TfError
+pub fn Tensor::log(Self) -> Self raise @kernel.TfError
+pub fn Tensor::log1p(Self) -> Self raise @kernel.TfError
+pub fn Tensor::log_sigmoid(Self) -> Self raise @kernel.TfError
+pub fn Tensor::log_softmax(Self, axis? : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::log_sum_exp(Self, axis? : Array[Int32], keep_dims? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::logical_and(Self, Self) -> Self raise @kernel.TfError
+pub fn Tensor::logical_not(Self) -> Self raise @kernel.TfError
+pub fn Tensor::logical_or(Self, Self) -> Self raise @kernel.TfError
+pub fn Tensor::logical_xor(Self, Self) -> Self raise @kernel.TfError
+pub fn Tensor::mat_mul(Self, Self, transpose_a? : Bool, transpose_b? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::max(Self, axis? : Array[Int32], keep_dims? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::max_pool(Self, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], format? : @kernel.DataFormat, rounding? : @kernel.Rounding) -> Self raise @kernel.TfError
+pub fn Tensor::max_pool3d(Self, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, format? : @kernel.DataFormat, rounding? : @kernel.Rounding) -> Self raise @kernel.TfError
+pub fn Tensor::max_pool_with_argmax(Self, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, include_batch_in_index? : Bool) -> (Self, Self) raise @kernel.TfError
+pub fn[B : Operand] Tensor::maximum(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::mean(Self, axis? : Array[Int32], keep_dims? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::min(Self, axis? : Array[Int32], keep_dims? : Bool) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::minimum(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::mirror_pad(Self, Array[(Int32, Int32)], symmetric? : Bool) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::mod(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::moments(Self, axis? : Array[Int32], keep_dims? : Bool) -> (Self, Self) raise @kernel.TfError
+pub fn[B : Operand] Tensor::mul(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::multinomial(Self, Int32, seed? : Int32, normalized? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::narrow(Self, Int32, start~ : Int32, end~ : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::neg(Self) -> Self raise @kernel.TfError
+pub fn Tensor::norm(Self, ord? : Norm, axis? : Array[Int32], keep_dims? : Bool) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::not_equal(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::one_hot(Self, Int32, on? : Double, off? : Double, dtype? : @kernel.DType) -> Self raise @kernel.TfError
+pub fn Tensor::ones_like(Self) -> Self raise @kernel.TfError
+pub fn Tensor::outer_product(Self, Self) -> Self raise @kernel.TfError
+pub fn Tensor::pad(Self, Array[(Int32, Int32)], value? : Double) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::pow(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::prelu(Self, Self) -> Self raise @kernel.TfError
+pub fn Tensor::prod(Self, axis? : Array[Int32], keep_dims? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::qr(Self, full_matrices? : Bool) -> (Self, Self) raise @kernel.TfError
+pub fn Tensor::rank(Self) -> Int32
+pub async fn Tensor::read(Self) -> @kernel.Buffer
+pub async fn Tensor::read_data(Self) -> Array[Double]
+pub fn Tensor::real(Self) -> Self raise @kernel.TfError
+pub fn Tensor::reciprocal(Self) -> Self raise @kernel.TfError
+pub fn Tensor::regex_replace(Self, String, String, all? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::relu(Self) -> Self raise @kernel.TfError
+pub fn Tensor::relu6(Self) -> Self raise @kernel.TfError
+pub fn Tensor::reshape(Self, Array[Int32]) -> Self raise @kernel.TfError
+pub fn Tensor::resize_bilinear(Self, (Int32, Int32), align_corners? : Bool, half_pixel_centers? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::resize_nearest_neighbor(Self, (Int32, Int32), align_corners? : Bool, half_pixel_centers? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::reverse(Self, axis? : Array[Int32]) -> Self raise @kernel.TfError
+pub fn Tensor::rfft(Self, fft_length? : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::rgb_to_grayscale(Self) -> Self raise @kernel.TfError
+pub fn Tensor::rotate_with_offset(Self, Double, fill? : Array[Double], center? : (Double, Double)) -> Self raise @kernel.TfError
+pub fn Tensor::round(Self) -> Self raise @kernel.TfError
+pub fn Tensor::rsqrt(Self) -> Self raise @kernel.TfError
+pub fn Tensor::selu(Self) -> Self raise @kernel.TfError
+pub fn Tensor::separable_conv2d(Self, Self, Self, strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], format? : @kernel.DataFormat) -> Self raise @kernel.TfError
+pub fn Tensor::setdiff1d(Self, Self) -> (Self, Self) raise @kernel.TfError
+pub fn Tensor::sigmoid(Self) -> Self raise @kernel.TfError
+pub fn Tensor::sign(Self) -> Self raise @kernel.TfError
+pub fn Tensor::sin(Self) -> Self raise @kernel.TfError
+pub fn Tensor::sinh(Self) -> Self raise @kernel.TfError
+pub fn Tensor::size(Self) -> Int32
+pub fn Tensor::slice(Self, Array[Int32], Array[Int32]) -> Self raise @kernel.TfError
+pub fn Tensor::softmax(Self, axis? : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::softplus(Self) -> Self raise @kernel.TfError
+pub fn Tensor::space_to_batch_nd(Self, Array[Int32], Array[(Int32, Int32)]) -> Self raise @kernel.TfError
+pub fn Tensor::split(Self, Int32, axis? : Int32) -> Array[Self] raise @kernel.TfError
+pub fn Tensor::split_sizes(Self, Array[Int32], axis? : Int32) -> Array[Self] raise @kernel.TfError
+pub fn Tensor::sqrt(Self) -> Self raise @kernel.TfError
+pub fn Tensor::square(Self) -> Self raise @kernel.TfError
+pub fn[B : Operand] Tensor::squared_difference(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::squeeze(Self, axis? : Array[Int32]) -> Self raise @kernel.TfError
+pub fn Tensor::step(Self, alpha? : Double) -> Self raise @kernel.TfError
+pub fn Tensor::stft(Self, Int32, Int32, fft_length? : Int32, window? : (Int32) -> Self raise @kernel.TfError) -> Self raise @kernel.TfError
+pub fn Tensor::strided_slice(Self, Array[Int32], Array[Int32], strides? : Array[Int32], begin_mask? : Int32, end_mask? : Int32, ellipsis_mask? : Int32, new_axis_mask? : Int32, shrink_axis_mask? : Int32) -> Self raise @kernel.TfError
+pub fn Tensor::string_split(Self, String, skip_empty? : Bool) -> Sparse raise @kernel.TfError
+pub fn Tensor::string_to_hash_bucket_fast(Self, Int32) -> Self raise @kernel.TfError
+pub fn Tensor::strings(Self) -> Array[String] raise @kernel.TfError
+pub fn[B : Operand] Tensor::sub(Self, B) -> Self raise @kernel.TfError
+pub fn Tensor::sum(Self, axis? : Array[Int32], keep_dims? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::tan(Self) -> Self raise @kernel.TfError
+pub fn Tensor::tanh(Self) -> Self raise @kernel.TfError
+pub fn Tensor::tensor_scatter_update(Self, Self, Self) -> Self raise @kernel.TfError
+pub fn Tensor::threshold(Self, value? : Double, inverted? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::tile(Self, Array[Int32]) -> Self raise @kernel.TfError
+pub fn Tensor::to_pixel_data(Self, alpha? : Double) -> Bytes raise @kernel.TfError
+pub async fn Tensor::to_pixel_data_async(Self, alpha? : Double) -> Bytes
+pub fn Tensor::topk(Self, k? : Int32) -> (Self, Self) raise @kernel.TfError
+pub fn Tensor::transform(Self, Self, interpolation? : @kernel.Interpolation, fill_mode? : @kernel.FillMode, fill_value? : Double, size? : (Int32, Int32)) -> Self raise @kernel.TfError
+pub fn Tensor::transpose(Self, perm? : Array[Int32]) -> Self raise @kernel.TfError
+pub fn Tensor::unique(Self, axis? : Int32) -> (Self, Self) raise @kernel.TfError
+pub fn Tensor::unsorted_segment_sum(Self, Self, Int32) -> Self raise @kernel.TfError
+pub fn Tensor::unstack(Self, axis? : Int32) -> Array[Self] raise @kernel.TfError
+pub fn[T : Operand, E : Operand] Tensor::where_(Self, T, E) -> Self raise @kernel.TfError
+pub fn Tensor::where_indices(Self) -> Self raise @kernel.TfError
+pub fn Tensor::zeros_like(Self) -> Self raise @kernel.TfError
+pub impl Operand for Tensor
+pub impl TensorContainer for Tensor
+pub impl Add for Tensor
+pub impl Div for Tensor
+pub impl Mul for Tensor
+pub impl Neg for Tensor
+pub impl Show for Tensor
+pub impl Sub for Tensor
+
+pub struct Variable {
+  name : String
+  mut trainable : Bool
+  // private fields
+}
+pub fn Variable::assign(Self, Tensor) -> Unit raise @kernel.TfError
+pub fn Variable::dispose(Self) -> Unit
+pub fn Variable::dtype(Self) -> @kernel.DType
+pub fn Variable::set_trainable(Self, Bool) -> Unit
+pub fn Variable::shape(Self) -> Array[Int32]
+pub fn Variable::value(Self) -> Tensor
+pub impl Operand for Variable
+pub impl TensorContainer for Variable
+
+// Type aliases
+pub using @kernel {type Buffer}
+
+pub using @kernel {type DType}
+
+pub using @kernel {type DataFormat}
+
+pub using @kernel {type FillMode}
+
+pub using @kernel {type Interpolation}
+
+pub using @kernel {type Pad}
+
+pub using @kernel {type Partition}
+
+pub using @kernel {type Rounding}
+
+pub using @kernel {type TfError}
+
+// Traits
+pub(open) trait Operand {
+  fn to_tensor(Self) -> Tensor
+}
+pub impl Operand for Bool
+pub impl Operand for Int32
+pub impl Operand for Double
+
+pub(open) trait TensorContainer {
+  fn tensors(Self) -> Array[Tensor]
+}
+pub impl TensorContainer for Unit
+pub impl TensorContainer for Bool
+pub impl TensorContainer for Int32
+pub impl TensorContainer for Double
+pub impl TensorContainer for String
+pub impl[A : TensorContainer] TensorContainer for A?
+pub impl TensorContainer for Bytes
+pub impl[A : TensorContainer] TensorContainer for Array[A]
+pub impl[K, A : TensorContainer] TensorContainer for Map[K, A]
+pub impl[A : TensorContainer, B : TensorContainer] TensorContainer for (A, B)
+pub impl[A : TensorContainer, B : TensorContainer, C : TensorContainer] TensorContainer for (A, B, C)
+
+pub(open) trait TensorLike {
+  fn like_shape(Self) -> Array[Int32]
+  fn like_flatten(Self, Array[Double]) -> Unit
+  fn like_dtype() -> @kernel.DType
+}
+pub impl TensorLike for Bool
+pub impl TensorLike for Int32
+pub impl TensorLike for Float
+pub impl TensorLike for Double
+pub impl[T : TensorLike] TensorLike for Array[T]

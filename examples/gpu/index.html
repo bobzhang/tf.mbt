@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tf.mbt on WebGPU</title>
+<style>body { font: 14px/1.5 system-ui; margin: 2rem; }</style>
+<h1>CPU and WebGPU</h1>
+<p>Build with <code>moon build --release --target js examples/gpu</code>, then serve the
+repository with <code>node tools/webgpu/serve.cjs</code>.</p>
+<pre id="log"></pre>
+<script>
+const log = console.log;
+console.log = (...a) => { log(...a); document.getElementById('log').textContent += a.join(' ') + '\n'; };
+</script>
+<script src="/_build/js/release/build/examples/gpu/gpu.js"></script>

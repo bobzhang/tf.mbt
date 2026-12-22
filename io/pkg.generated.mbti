@@ -1,0 +1,107 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/io"
+
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/kernel",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn browser_files(Array[String], async (String) -> Bytes) -> Files raise @kernel.TfError
+
+pub fn decode_weights(BytesView, Array[WeightSpec]) -> Map[String, @tf.Tensor] raise @kernel.TfError
+
+pub fn downloads(name? : String) -> Downloads
+
+pub fn encode_weights(Array[(String, @tf.Tensor)], group? : String) -> (Bytes, Array[WeightSpec]) raise @kernel.TfError
+
+pub async fn encode_weights_async(Array[(String, @tf.Tensor)], group? : String) -> (Bytes, Array[WeightSpec])
+
+pub fn files(String) -> Files
+
+pub fn files_with(String, read~ : async (String) -> Bytes, write? : async (String, Bytes) -> Unit, weights_prefix? : String) -> Files
+
+pub fn http(String, weights_prefix? : String) -> Files
+
+pub fn indexed_db(String) -> IndexedDb
+
+pub fn local_storage(String) -> LocalStorage
+
+pub fn memory(artifacts? : ModelArtifacts) -> Memory
+
+pub fn weight_paths(@json.Json) -> Array[String] raise @kernel.TfError
+
+// Errors
+
+// Types and methods
+pub struct Downloads {
+  name : String
+}
+pub async fn Downloads::load(Self) -> ModelArtifacts
+pub async fn Downloads::save(Self, ModelArtifacts) -> Unit
+pub impl IoHandler for Downloads
+
+type Files
+pub async fn Files::load(Self) -> ModelArtifacts
+pub async fn Files::save(Self, ModelArtifacts) -> Unit
+pub impl IoHandler for Files
+
+pub struct IndexedDb {
+  path : String
+}
+pub async fn IndexedDb::list() -> Array[String]
+pub async fn IndexedDb::load(Self) -> ModelArtifacts
+pub async fn IndexedDb::remove(Self) -> Unit
+pub async fn IndexedDb::save(Self, ModelArtifacts) -> Unit
+pub impl IoHandler for IndexedDb
+
+pub struct LocalStorage {
+  path : String
+}
+pub fn LocalStorage::list() -> Array[String]
+pub async fn LocalStorage::load(Self) -> ModelArtifacts
+pub fn LocalStorage::remove(Self) -> Unit
+pub async fn LocalStorage::save(Self, ModelArtifacts) -> Unit
+pub impl IoHandler for LocalStorage
+
+pub struct Memory {
+  mut artifacts : ModelArtifacts?
+}
+pub async fn Memory::load(Self) -> ModelArtifacts
+pub async fn Memory::save(Self, ModelArtifacts) -> Unit
+pub impl IoHandler for Memory
+
+pub(all) struct ModelArtifacts {
+  format : String
+  topology : @json.Json
+  weight_specs : Array[WeightSpec]
+  weight_data : Bytes
+  extra : Map[String, @json.Json]
+}
+pub fn ModelArtifacts::from_model_json(@json.Json, Bytes) -> Self raise @kernel.TfError
+pub fn ModelArtifacts::model_json(Self, weights_path? : String) -> @json.Json
+
+pub(all) enum Quantization {
+  Uint8(min~ : Double, scale~ : Double)
+  Uint16(min~ : Double, scale~ : Double)
+  Float16
+}
+
+pub(all) struct WeightSpec {
+  name : String
+  shape : Array[Int32]
+  dtype : @kernel.DType
+  quantization : Quantization?
+  group : String?
+}
+pub fn WeightSpec::from_json(@json.Json) -> Self raise @kernel.TfError
+pub fn WeightSpec::to_json(Self) -> @json.Json
+
+// Type aliases
+
+// Traits
+pub(open) trait IoHandler {
+  async fn load(Self) -> ModelArtifacts
+  async fn save(Self, ModelArtifacts) -> Unit = _
+}

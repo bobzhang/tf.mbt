@@ -1,0 +1,26 @@
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/io",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/immut/vector",
+  "moonbitlang/core/string",
+}
+
+#cfg(target="js")
+import {
+  "bobzhang/tf/webgpu",
+} for "test"
+
+#cfg(not(target="wasm-gc"))
+import {
+  "moonbitlang/core/async",
+} for "test"
+
+import {
+  "moonbitlang/core/json",
+} for "test"
+
+options(
+  targets: { "webgpu_setup_test.mbt": [ "js" ] },
+)

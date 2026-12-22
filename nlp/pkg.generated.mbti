@@ -1,0 +1,43 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/nlp"
+
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/kernel",
+  "bobzhang/tf/layers",
+}
+
+// Values
+pub fn gpt2_backbone(vocabulary_size~ : Int32, num_layers~ : Int32, num_heads~ : Int32, hidden_dim~ : Int32, intermediate_dim~ : Int32, dropout? : Double, max_sequence_length? : Int32) -> @layers.Model raise @kernel.TfError
+
+pub fn gpt2_tokenizer(Map[String, Int32], Array[String]) -> BytePairTokenizer raise @kernel.TfError
+
+pub fn[T] pack(Array[Array[T]], Int32, pad~ : T, start? : T, end? : T) -> (Array[Array[T]], Array[Array[Bool]]) raise @kernel.TfError
+
+// Errors
+
+// Types and methods
+pub struct BytePairTokenizer {
+  vocabulary : Map[String, Int32]
+  merges : Array[String]
+  // private fields
+}
+pub fn BytePairTokenizer::decode(Self, ArrayView[Int32]) -> String
+pub fn BytePairTokenizer::detokenize(Self, Array[@tf.Tensor]) -> @tf.Tensor raise @kernel.TfError
+pub fn BytePairTokenizer::encode(Self, String) -> Array[Int32]
+pub fn BytePairTokenizer::id_to_token(Self, Int32) -> String?
+pub fn BytePairTokenizer::new(Map[String, Int32], Array[String], sequence_length? : Int32, add_prefix_space? : Bool, unsplittable_tokens? : Array[String]) -> Self raise @kernel.TfError
+pub fn BytePairTokenizer::token_to_id(Self, String) -> Int32?
+pub fn BytePairTokenizer::tokenize(Self, @tf.Tensor) -> Array[@tf.Tensor] raise @kernel.TfError
+
+pub struct Gpt2Preprocessor {
+  tokenizer : BytePairTokenizer
+  sequence_length : Int32
+  // private fields
+}
+pub fn Gpt2Preprocessor::call(Self, Array[String], sequence_length? : Int32) -> (@tf.Tensor, @tf.Tensor) raise @kernel.TfError
+pub fn Gpt2Preprocessor::new(BytePairTokenizer, sequence_length? : Int32, add_start_token? : Bool, add_end_token? : Bool) -> Self raise @kernel.TfError
+
+// Type aliases
+
+// Traits

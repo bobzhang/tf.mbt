@@ -1,0 +1,410 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/layers"
+
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/data",
+  "bobzhang/tf/io",
+  "bobzhang/tf/kernel",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn activation(Activation) -> Layer
+
+pub fn add() -> Layer
+
+pub fn alpha_dropout(Double, seed? : Int32) -> Layer
+
+pub fn average() -> Layer
+
+pub fn average_pooling1d(pool_size? : Int32, stride? : Int32, pad? : @kernel.Pad, data_format? : DataFormat) -> Layer
+
+pub fn average_pooling2d(pool_size? : Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, data_format? : DataFormat) -> Layer
+
+pub fn average_pooling3d(pool_size? : Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, data_format? : DataFormat) -> Layer
+
+pub fn batch_normalization(axis? : Int32, momentum? : Double, epsilon? : Double, center? : Bool, scale? : Bool, beta_initializer? : Initializer, gamma_initializer? : Initializer, moving_mean_initializer? : Initializer, moving_variance_initializer? : Initializer, beta_regularizer? : Regularizer, gamma_regularizer? : Regularizer, beta_constraint? : Constraint, gamma_constraint? : Constraint) -> Layer
+
+pub fn bidirectional((Bool) -> Layer, merge? : BidirectionalMerge) -> Layer
+
+pub fn category_encoding(Int32, output_mode? : Encoding) -> Layer
+
+pub fn center_crop(Int32, Int32) -> Layer
+
+pub fn concatenate(axis? : Int32) -> Layer
+
+pub fn constant(Double) -> Initializer
+
+pub fn conv1d(Int32, Int32, stride? : Int32, pad? : @kernel.Pad, dilation? : Int32, data_format? : DataFormat, activation? : Activation, use_bias? : Bool, kernel_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn conv2d(Int32, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], data_format? : DataFormat, activation? : Activation, use_bias? : Bool, kernel_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn conv2d_transpose(Int32, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, data_format? : DataFormat, activation? : Activation, use_bias? : Bool, kernel_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn conv3d(Int32, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], data_format? : DataFormat, activation? : Activation, use_bias? : Bool, kernel_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn conv3d_transpose(Int32, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, data_format? : DataFormat, activation? : Activation, use_bias? : Bool, kernel_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn conv_lstm2d(Int32, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], data_format? : DataFormat, activation? : Activation, recurrent_activation? : Activation, return_sequences? : Bool, return_state? : Bool, go_backwards? : Bool, stateful? : Bool, dropout? : Double, recurrent_dropout? : Double, use_bias? : Bool, unit_forget_bias? : Bool, kernel_initializer? : Initializer, recurrent_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, recurrent_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, recurrent_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn cropping2d(rows? : (Int32, Int32), columns? : (Int32, Int32), data_format? : DataFormat) -> Layer
+
+pub fn dense(Int32, activation? : Activation, use_bias? : Bool, kernel_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn depthwise_conv2d(Array[Int32], depth_multiplier? : Int32, strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], data_format? : DataFormat, activation? : Activation, use_bias? : Bool, depthwise_initializer? : Initializer, bias_initializer? : Initializer, depthwise_regularizer? : Regularizer, bias_regularizer? : Regularizer, depthwise_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn dot((Int32, Int32), normalize? : Bool) -> Layer
+
+pub fn dropout(Double, noise_shape? : Array[Int32], seed? : Int32) -> Layer
+
+pub fn early_stopping(monitor? : String, min_delta? : Double, patience? : Int32, goal? : Goal, baseline? : Double) -> Callback
+
+pub fn einsum_dense(String, Array[Int32], activation? : Activation, bias_axes? : String, kernel_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn elu(alpha? : Double) -> Layer
+
+pub fn embedding(Int32, Int32, initializer? : Initializer, regularizer? : Regularizer, constraint? : Constraint, mask_zero? : Bool, input_length? : Array[Int32]) -> Layer
+
+pub fn flatten(data_format? : DataFormat) -> Layer
+
+pub fn gaussian_dropout(Double, seed? : Int32) -> Layer
+
+pub fn gaussian_noise(Double, seed? : Int32) -> Layer
+
+pub fn global_average_pooling1d(data_format? : DataFormat) -> Layer
+
+pub fn global_average_pooling2d(data_format? : DataFormat) -> Layer
+
+pub fn global_max_pooling1d(data_format? : DataFormat) -> Layer
+
+pub fn global_max_pooling2d(data_format? : DataFormat) -> Layer
+
+pub fn glorot_normal(seed? : Int32) -> Initializer
+
+pub fn glorot_uniform(seed? : Int32) -> Initializer
+
+pub fn gru(Int32, activation? : Activation, recurrent_activation? : Activation, return_sequences? : Bool, return_state? : Bool, go_backwards? : Bool, stateful? : Bool, dropout? : Double, recurrent_dropout? : Double, use_bias? : Bool, kernel_initializer? : Initializer, recurrent_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, recurrent_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, recurrent_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn gru_cell(Int32, activation? : Activation, recurrent_activation? : Activation, dropout? : Double, recurrent_dropout? : Double, use_bias? : Bool, kernel_initializer? : Initializer, recurrent_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, recurrent_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, recurrent_constraint? : Constraint, bias_constraint? : Constraint) -> Cell
+
+pub fn he_normal(seed? : Int32) -> Initializer
+
+pub fn he_uniform(seed? : Int32) -> Initializer
+
+pub fn identity(gain? : Double) -> Initializer
+
+pub fn input(Array[Int32], name? : String, batch_size? : Int32, dtype? : @kernel.DType) -> Symbol
+
+pub fn l1(rate? : Double) -> Regularizer
+
+pub fn l1_l2(l1? : Double, l2? : Double) -> Regularizer
+
+pub fn l2(rate? : Double) -> Regularizer
+
+pub fn lambda((@tf.Tensor) -> @tf.Tensor raise @kernel.TfError) -> Layer
+
+pub fn layer_normalization(axis? : Array[Int32], epsilon? : Double, center? : Bool, scale? : Bool, beta_initializer? : Initializer, gamma_initializer? : Initializer, beta_regularizer? : Regularizer, gamma_regularizer? : Regularizer) -> Layer
+
+pub fn leaky_relu(alpha? : Double) -> Layer
+
+pub fn lecun_normal(seed? : Int32) -> Initializer
+
+pub fn lecun_uniform(seed? : Int32) -> Initializer
+
+pub async fn load_model(&@io.IoHandler, custom? : Map[String, (Config) -> Layer raise @kernel.TfError], strict? : Bool) -> Model
+
+pub fn lstm(Int32, activation? : Activation, recurrent_activation? : Activation, return_sequences? : Bool, return_state? : Bool, go_backwards? : Bool, stateful? : Bool, dropout? : Double, recurrent_dropout? : Double, use_bias? : Bool, unit_forget_bias? : Bool, kernel_initializer? : Initializer, recurrent_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, recurrent_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, recurrent_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn lstm_cell(Int32, activation? : Activation, recurrent_activation? : Activation, dropout? : Double, recurrent_dropout? : Double, use_bias? : Bool, unit_forget_bias? : Bool, kernel_initializer? : Initializer, recurrent_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, recurrent_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, recurrent_constraint? : Constraint, bias_constraint? : Constraint) -> Cell
+
+pub fn masking(mask_value? : Double) -> Layer
+
+pub fn max_pooling1d(pool_size? : Int32, stride? : Int32, pad? : @kernel.Pad, data_format? : DataFormat) -> Layer
+
+pub fn max_pooling2d(pool_size? : Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, data_format? : DataFormat) -> Layer
+
+pub fn max_pooling3d(pool_size? : Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, data_format? : DataFormat) -> Layer
+
+pub fn maximum() -> Layer
+
+pub fn minimum() -> Layer
+
+pub fn model(Array[Symbol], Array[Symbol], name? : String) -> Model raise @kernel.TfError
+
+pub fn model_from_artifacts(@io.ModelArtifacts, custom? : Map[String, (Config) -> Layer raise @kernel.TfError], strict? : Bool) -> Model raise @kernel.TfError
+
+pub fn model_from_json(@json.Json, custom? : Map[String, (Config) -> Layer raise @kernel.TfError]) -> Model raise @kernel.TfError
+
+pub fn multi_head_attention(Int32, Int32, value_dim? : Int32, dropout? : Double, use_bias? : Bool, output_shape? : Array[Int32], attention_axes? : Array[Int32], attention_mask? : Bool, use_causal_mask? : Bool, return_attention_scores? : Bool, kernel_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn multiply() -> Layer
+
+pub fn ones() -> Initializer
+
+pub fn orthogonal(gain? : Double, seed? : Int32) -> Initializer
+
+pub fn permute(Array[Int32]) -> Layer
+
+pub fn position_embedding(Int32, initializer? : Initializer, start_index? : Int32) -> Layer
+
+pub fn prelu(alpha_initializer? : Initializer, alpha_regularizer? : Regularizer, alpha_constraint? : Constraint, shared_axes? : Array[Int32]) -> Layer
+
+pub fn random_height((Double, Double), interpolation? : @kernel.Interpolation, seed? : Int32) -> Layer raise @kernel.TfError
+
+pub fn random_normal(mean? : Double, std_dev? : Double, seed? : Int32) -> Initializer
+
+pub fn random_uniform(min? : Double, max? : Double, seed? : Int32) -> Initializer
+
+pub fn random_width((Double, Double), interpolation? : @kernel.Interpolation, seed? : Int32) -> Layer raise @kernel.TfError
+
+pub fn relu(max_value? : Double) -> Layer
+
+pub fn repeat_vector(Int32) -> Layer
+
+pub fn rescaling(Double, offset? : Double) -> Layer
+
+pub fn reshape(Array[Int32]) -> Layer
+
+pub fn resizing(Int32, Int32, interpolation? : @kernel.Interpolation, align_corners? : Bool) -> Layer
+
+pub fn rnn(Cell, return_sequences? : Bool, return_state? : Bool, go_backwards? : Bool, stateful? : Bool) -> Layer
+
+pub fn separable_conv2d(Int32, Array[Int32], depth_multiplier? : Int32, strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], data_format? : DataFormat, activation? : Activation, use_bias? : Bool, depthwise_initializer? : Initializer, pointwise_initializer? : Initializer, bias_initializer? : Initializer, depthwise_regularizer? : Regularizer, pointwise_regularizer? : Regularizer, bias_regularizer? : Regularizer, depthwise_constraint? : Constraint, pointwise_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn sequential(Array[Layer], input_shape~ : Array[Int32], batch_size? : Int32, dtype? : @kernel.DType, name? : String) -> Model raise @kernel.TfError
+
+pub fn simple_rnn(Int32, activation? : Activation, return_sequences? : Bool, return_state? : Bool, go_backwards? : Bool, stateful? : Bool, dropout? : Double, recurrent_dropout? : Double, use_bias? : Bool, kernel_initializer? : Initializer, recurrent_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, recurrent_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, recurrent_constraint? : Constraint, bias_constraint? : Constraint) -> Layer
+
+pub fn simple_rnn_cell(Int32, activation? : Activation, dropout? : Double, recurrent_dropout? : Double, use_bias? : Bool, kernel_initializer? : Initializer, recurrent_initializer? : Initializer, bias_initializer? : Initializer, kernel_regularizer? : Regularizer, recurrent_regularizer? : Regularizer, bias_regularizer? : Regularizer, kernel_constraint? : Constraint, recurrent_constraint? : Constraint, bias_constraint? : Constraint) -> Cell
+
+pub fn softmax(axis? : Int32) -> Layer
+
+pub fn spatial_dropout1d(Double, seed? : Int32) -> Layer
+
+pub fn stacked_cells(Array[Cell]) -> Cell raise @kernel.TfError
+
+pub fn thresholded_relu(theta? : Double) -> Layer
+
+pub fn time_distributed(Layer) -> Layer
+
+pub fn truncated_normal(mean? : Double, std_dev? : Double, seed? : Int32) -> Initializer
+
+pub fn up_sampling2d(size? : (Int32, Int32), interpolation? : @kernel.Interpolation, data_format? : DataFormat) -> Layer
+
+pub fn variance_scaling(scale? : Double, mode? : FanMode, uniform? : Bool, seed? : Int32) -> Initializer
+
+pub fn zero_padding2d(rows? : (Int32, Int32), columns? : (Int32, Int32), data_format? : DataFormat) -> Layer
+
+pub fn zeros() -> Initializer
+
+// Errors
+
+// Types and methods
+pub(all) enum Activation {
+  Linear
+  Elu
+  Relu
+  Relu6
+  Selu
+  Sigmoid
+  HardSigmoid
+  Softplus
+  Softsign
+  Tanh
+  Softmax
+  LogSoftmax
+  Swish
+  Mish
+  Gelu
+  GeluNew
+  Custom((@tf.Tensor) -> @tf.Tensor raise @kernel.TfError)
+}
+pub fn Activation::apply(Self, @tf.Tensor) -> @tf.Tensor raise @kernel.TfError
+
+pub(all) enum BidirectionalMerge {
+  ConcatOutputs
+  SumOutputs
+  MulOutputs
+  AverageOutputs
+  SeparateOutputs
+}
+
+type Callback
+pub fn Callback::new(on_train_begin? : () -> Unit raise, on_train_end? : () -> Unit raise, on_epoch_begin? : (Int32) -> Unit raise, on_epoch_end? : (Int32, Map[String, Double]) -> Bool raise, on_batch_begin? : (Int32) -> Unit raise, on_batch_end? : (Int32, Map[String, Double]) -> Bool raise) -> Self
+
+type Cell
+pub fn Cell::named(Self, String) -> Self
+
+type Config
+pub fn Config::bool(Self, String, Bool) -> Bool raise @kernel.TfError
+pub fn Config::double(Self, String, default? : Double) -> Double raise @kernel.TfError
+pub fn Config::get(Self, String) -> @json.Json?
+pub fn Config::int(Self, String, default? : Int32) -> Int32 raise @kernel.TfError
+pub fn Config::ints(Self, String, default? : Array[Int32]) -> Array[Int32] raise @kernel.TfError
+pub fn Config::string(Self, String, default? : String) -> String raise @kernel.TfError
+
+pub(all) enum Constraint {
+  NonNeg
+  UnitNorm(axis~ : Int32)
+  MaxNorm(max~ : Double, axis~ : Int32)
+  MinMaxNorm(min~ : Double, max~ : Double, rate~ : Double, axis~ : Int32)
+}
+pub fn Constraint::apply(Self, @tf.Tensor) -> @tf.Tensor raise @kernel.TfError
+
+pub(all) enum DataFormat {
+  ChannelsLast
+  ChannelsFirst
+}
+
+pub(all) enum Encoding {
+  OneHot
+  MultiHot
+  Count
+}
+
+pub(all) enum FanMode {
+  FanIn
+  FanOut
+  FanAvg
+}
+
+pub(all) enum Goal {
+  Auto
+  Smallest
+  Largest
+}
+
+pub struct History {
+  epochs : Int32
+  values : Map[String, Array[Double]]
+}
+
+type Initializer
+pub fn Initializer::apply(Self, Array[Int32]) -> @tf.Tensor raise @kernel.TfError
+pub fn Initializer::new((Array[Int32]) -> @tf.Tensor raise @kernel.TfError) -> Self
+
+pub struct Layer {
+  name : String
+  class_name : String
+  mut trainable : Bool
+  // private fields
+}
+pub fn Layer::add_weight(Self, String, Array[Int32], Initializer, trainable? : Bool, regularizer? : Regularizer, constraint? : Constraint) -> Unit raise @kernel.TfError
+pub fn Layer::apply(Self, Symbol) -> Symbol raise @kernel.TfError
+pub fn Layer::apply_all(Self, Array[Symbol]) -> Symbol raise @kernel.TfError
+pub fn Layer::apply_multi(Self, Array[Symbol]) -> Array[Symbol] raise @kernel.TfError
+pub fn Layer::call(Self, Array[@tf.Tensor], training? : Bool) -> @tf.Tensor raise @kernel.TfError
+pub fn Layer::call_multi(Self, Array[@tf.Tensor], training? : Bool, masks? : Array[@tf.Tensor?]) -> Array[@tf.Tensor] raise @kernel.TfError
+pub fn Layer::named(Self, String) -> Self
+pub fn Layer::new(String, (Self, Array[Array[Int32]]) -> Array[Int32] raise @kernel.TfError, (Self, Array[@tf.Tensor], Bool) -> @tf.Tensor raise @kernel.TfError, name? : String, children? : Array[Self], class_name? : String, config? : () -> Map[String, @json.Json] raise @kernel.TfError, keeps_mask? : Bool) -> Self
+pub fn Layer::reset_states(Self) -> Unit
+pub fn Layer::set_trainable(Self, Bool) -> Unit
+pub fn Layer::trainable_weights(Self) -> Array[Weight]
+pub fn Layer::weight(Self, String) -> @tf.Tensor raise @kernel.TfError
+pub fn Layer::weights(Self) -> Array[Weight]
+
+pub(all) enum Loss {
+  MeanSquaredError
+  MeanAbsoluteError
+  MeanAbsolutePercentageError
+  MeanSquaredLogarithmicError
+  Hinge
+  SquaredHinge
+  CategoricalHinge
+  LogCosh
+  CategoricalCrossentropy
+  SparseCategoricalCrossentropy
+  BinaryCrossentropy
+  KullbackLeiblerDivergence
+  Poisson
+  CosineProximity
+  CustomLoss((@tf.Tensor, @tf.Tensor) -> @tf.Tensor raise @kernel.TfError)
+}
+pub fn Loss::apply(Self, @tf.Tensor, @tf.Tensor) -> @tf.Tensor raise @kernel.TfError
+
+pub(all) enum Metric {
+  Accuracy
+  BinaryAccuracy
+  CategoricalAccuracy
+  SparseCategoricalAccuracy
+  Precision
+  Recall
+  R2Score
+  LossMetric(String, Loss)
+}
+pub fn Metric::apply(Self, @tf.Tensor, @tf.Tensor) -> @tf.Tensor raise @kernel.TfError
+
+pub struct Model {
+  name : String
+  inputs : Array[Symbol]
+  outputs : Array[Symbol]
+  layers : Array[Layer]
+  mut metadata : @json.Json?
+  // private fields
+}
+pub fn Model::arrange(Self, Map[String, @tf.Tensor], Map[String, @tf.Tensor]) -> (Array[@tf.Tensor], Array[@tf.Tensor]) raise @kernel.TfError
+pub fn Model::as_layer(Self) -> Layer
+pub fn Model::call(Self, Array[@tf.Tensor], training? : Bool) -> Array[@tf.Tensor] raise @kernel.TfError
+pub fn Model::compile(Self, optimizer~ : @tf.Optimizer, loss~ : Array[Loss], metrics? : Array[Metric]) -> Unit raise @kernel.TfError
+pub fn Model::dispose(Self) -> Unit
+pub fn[X : @tf.TensorContainer, Y : @tf.TensorContainer] Model::evaluate(Self, X, Y, batch_size? : Int32) -> Map[String, Double] raise @kernel.TfError
+pub async fn[X : @tf.TensorContainer, Y : @tf.TensorContainer] Model::evaluate_async(Self, X, Y, batch_size? : Int32) -> Map[String, Double]
+pub async fn[X : @tf.TensorContainer, Y : @tf.TensorContainer] Model::evaluate_dataset(Self, @data.Dataset[(X, Y)], batches? : Int32) -> Map[String, Double]
+pub fn[X : @tf.TensorContainer, Y : @tf.TensorContainer] Model::fit(Self, X, Y, epochs? : Int32, batch_size? : Int32, shuffle? : Bool, seed? : Int32, validation_split? : Double, validation_data? : (Array[@tf.Tensor], Array[@tf.Tensor]), class_weights? : Array[Map[Int32, Double]], initial_epoch? : Int32, callbacks? : Array[Callback], on_epoch_end? : (Int32, Map[String, Double]) -> Bool raise) -> History raise
+pub async fn[X : @tf.TensorContainer, Y : @tf.TensorContainer] Model::fit_async(Self, X, Y, epochs? : Int32, batch_size? : Int32, shuffle? : Bool, seed? : Int32, validation_split? : Double, validation_data? : (Array[@tf.Tensor], Array[@tf.Tensor]), class_weights? : Array[Map[Int32, Double]], initial_epoch? : Int32, callbacks? : Array[Callback], on_batch_end? : async (Int32, Map[String, Double]) -> Bool, on_epoch_end? : async (Int32, Map[String, Double]) -> Bool) -> History
+pub async fn[X : @tf.TensorContainer, Y : @tf.TensorContainer] Model::fit_dataset(Self, @data.Dataset[(X, Y)], epochs? : Int32, batches_per_epoch? : Int32, validation_dataset? : @data.Dataset[(X, Y)], validation_batches? : Int32, validation_data? : (Array[@tf.Tensor], Array[@tf.Tensor]), validation_batch_size? : Int32, class_weights? : Array[Map[Int32, Double]], initial_epoch? : Int32, callbacks? : Array[Callback], on_batch_end? : async (Int32, Map[String, Double]) -> Bool, on_epoch_end? : async (Int32, Map[String, Double]) -> Bool) -> History
+pub fn Model::input_names(Self) -> Array[String]
+pub fn Model::layer(Self, String) -> Layer raise @kernel.TfError
+pub fn Model::load_named_weights(Self, Map[String, @tf.Tensor], strict? : Bool) -> Unit raise @kernel.TfError
+pub fn Model::load_weights(Self, @json.Json) -> Unit raise @kernel.TfError
+pub fn Model::named_weights(Self) -> Map[String, Weight] raise @kernel.TfError
+pub fn Model::output_names(Self) -> Array[String]
+pub fn Model::output_of(Self, String, application? : Int32, output? : Int32) -> Symbol raise @kernel.TfError
+pub fn[X : @tf.TensorContainer] Model::predict(Self, X, batch_size? : Int32) -> @tf.Tensor raise @kernel.TfError
+pub fn[X : @tf.TensorContainer] Model::predict_all(Self, X, batch_size? : Int32) -> Array[@tf.Tensor] raise @kernel.TfError
+pub fn Model::reset_states(Self) -> Unit
+pub async fn Model::save(Self, &@io.IoHandler, include_optimizer? : Bool) -> Unit
+pub fn Model::save_weights(Self) -> @json.Json raise @kernel.TfError
+pub fn Model::set_metadata(Self, @json.Json?) -> Unit
+pub fn Model::set_weights(Self, Array[@tf.Tensor]) -> Unit raise @kernel.TfError
+pub fn Model::summary(Self) -> String
+pub fn Model::to_artifacts(Self, include_optimizer? : Bool) -> @io.ModelArtifacts raise @kernel.TfError
+pub fn Model::to_json(Self) -> @json.Json raise @kernel.TfError
+pub fn[X : @tf.TensorContainer, Y : @tf.TensorContainer] Model::train_on_batch(Self, X, Y) -> Map[String, Double] raise
+pub fn Model::trainable_weights(Self) -> Array[Weight]
+pub fn Model::weights(Self) -> Array[Weight]
+
+pub(all) struct Regularizer {
+  l1 : Double
+  l2 : Double
+}
+pub fn Regularizer::apply(Self, @tf.Tensor) -> @tf.Tensor raise @kernel.TfError
+
+pub struct Symbol {
+  shape : Array[Int32]
+  // private fields
+}
+
+pub struct TransformerDecoder {
+  layer : Layer
+  // private fields
+}
+pub fn TransformerDecoder::cache(Self, Int32, Int32, Int32) -> @tf.Tensor raise @kernel.TfError
+pub fn TransformerDecoder::new(Int32, Int32, dropout? : Double, activation? : Activation, layer_norm_epsilon? : Double, kernel_initializer? : Initializer, bias_initializer? : Initializer, normalize_first? : Bool, use_causal_mask? : Bool, padding_mask? : Bool, attention_mask? : Bool) -> Self
+pub fn TransformerDecoder::step(Self, @tf.Tensor, @tf.Tensor, Int32) -> (@tf.Tensor, @tf.Tensor) raise @kernel.TfError
+
+pub struct Weight {
+  name : String
+  variable : @tf.Variable
+  trainable : Bool
+  regularizer : Regularizer?
+  constraint : Constraint?
+}
+
+// Type aliases
+pub type ClassWeights = Map[Int32, Double]
+
+pub type Logs = Map[String, Double]
+
+// Traits

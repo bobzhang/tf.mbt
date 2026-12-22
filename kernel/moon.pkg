@@ -1,0 +1,29 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/math",
+  "moonbitlang/core/simd",
+  "moonbitlang/core/string",
+}
+
+import {
+  "moonbitlang/core/debug",
+} for "wbtest"
+
+// `simd` is experimental, and only used on targets with vector intrinsics.
+
+warnings = "-alert_experimental-unused_package"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/simd" ],
+  targets: {
+    "alloc_js.mbt": [ "js" ],
+    "alloc_nonjs.mbt": [ "not", "js" ],
+    "simd.mbt": [ "wasm", "native" ],
+    "simd_conv.mbt": [ "wasm", "native" ],
+    "simd_elementwise.mbt": [ "wasm", "native" ],
+    "simd_matmul.mbt": [ "wasm", "native" ],
+    "simd_none.mbt": [ "not", "wasm", "native" ],
+    "simd_reduce.mbt": [ "wasm", "native" ],
+    "simd_wbtest.mbt": [ "wasm", "native" ],
+  },
+)

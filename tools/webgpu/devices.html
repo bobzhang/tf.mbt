@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tf.mbt: pictures, files, camera and microphone</title>
+<canvas id="canvas"></canvas><img id="image"><video id="video" width="120" height="80"></video>
+<input id="files" type="file" multiple><input id="downloads" type="file" multiple>
+<button id="start">Start the sound</button>
+<pre id="report"></pre>
+<script>
+  // moon build --release --target js tools/webgpu/devices
+  // `?gpu` uses the WebGPU backend.
+  window.tfReport = (line) => { document.getElementById('report').textContent += line + '\n'; };
+  document.getElementById('start').onclick = () => { window.tfStarted = true; };
+
+  const quarters = (width, height) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    ['#f00', '#0f0', '#00f', '#fff'].forEach((color, i) => {
+      context.fillStyle = color;
+      context.fillRect(i % 2 * width / 2, (i >> 1) * height / 2, width / 2, height / 2);
+    });
+    return canvas;
+  };
+  const image = document.getElementById('image');
+  image.src = quarters(60, 40).toDataURL();
+
+  // A page can't choose files itself, except like this.
+  const choose = (id, files) => {
+    const list = new DataTransfer();
+    files.forEach((file) => list.items.add(file));
+    document.getElementById(id).files = list.files;
+  };
+  const table = 'n,one\n' + Array.from({ length: 200000 }, (_, i) => `${i},1\n`).join('');
+  choose('files', [new File([table], 'table.csv')]);
+  // Keep downloads instead of saving them.
+  const saved = [];
+  HTMLAnchorElement.prototype.click = async function () {
+    saved.push(new File([await (await fetch(this.href)).blob()], this.download));
+    choose('downloads', saved);
+  };
+
+  navigator.mediaDevices.getUserMedia = async ({ video, audio }) => {
+    if (video) {
+      const canvas = quarters(video.width, video.height);
+      const stream = canvas.captureStream(30);
+      // Only changes make new pictures.
+      const context = canvas.getContext('2d');
+      const timer = setInterval(() => {
+        if (stream.getTracks().every((t) => t.readyState === 'ended')) clearInterval(timer);
+        context.fillStyle = '#f00';
+        context.fillRect(0, 0, 1, 1);
+      }, 30);
+      return stream;
+    }
+    const context = new AudioContext();
+    const tone = context.createOscillator();
+    tone.frequency.value = 1000;
+    const gain = context.createGain();
+    gain.gain.value = 0.5;
+    const output = context.createMediaStreamDestination();
+    tone.connect(gain).connect(output);
+    tone.start();
+    return output.stream;
+  };
+  image.decode().then(() => import('/_build/js/release/build/tools/webgpu/devices/devices.js'));
+</script>

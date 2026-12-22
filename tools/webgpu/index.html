@@ -1,0 +1,96 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>WebGPU tests</title>
+<style>body { font: 14px/1.5 system-ui; margin: 2rem; } pre { white-space: pre-wrap; }</style>
+<h1>Tests on WebGPU</h1>
+<p>Build the tests with <code>moon test --target js</code> first.</p>
+<pre id="log"></pre>
+<script type="module">
+// Runs the test bundles made by `moon test --target js` in the browser, with the GPU
+// as the backend. `?filter=name` selects tests.
+const log = document.getElementById('log');
+const print = (s) => { log.textContent += s + '\n'; };
+const query = new URLSearchParams(location.search);
+const build = query.get('build') ?? '/_build/js/debug/test';
+const packages = [['tf', build + '/tf'], ['layers', build + '/layers/layers'], ['graph', build + '/graph/graph'], ['nlp', build + '/nlp/nlp']];
+window.results = { done: false, passed: 0, failed: [], reports: {} };
+
+async function runTests(name, bundle) {
+  const directory = bundle.slice(0, bundle.lastIndexOf('/'));
+  const info = await (await fetch(`${directory}/__blackbox_test_info.json`)).json();
+  const code = await (await fetch(`${bundle}.blackbox_test.js`)).text();
+  const names = new Map();
+  const selection = [];
+  for (const group of ['no_args_tests', 'tests']) {
+    for (const [file, tests] of Object.entries(info[group] ?? {})) {
+      for (const test of tests) {
+        const title = `${file}:${test.index} ${test.name ?? ''}`;
+        if (names.has(`${file}:${test.index}`)) continue;
+        if (query.has('filter') && !title.includes(query.get('filter'))) continue;
+        names.set(`${file}:${test.index}`, title);
+        selection.push(`${file}:${test.index}-${test.index + 1}`);
+      }
+    }
+  }
+  const adapter = await navigator.gpu.requestAdapter();
+  globalThis.tfTestDevice = await adapter.requestDevice();
+  // Compare the sources of all shaders that share a key.
+  globalThis.tfCheckShaders = true;
+  delete globalThis.tfTestReport;
+  const lines = [], fallbacks = {};
+  const write = (...a) => lines.push(...a.join(' ').split('\n'));
+  const output = { ...console, log: write, error: write };
+  // Some tests at a time: Chromium can deadlock when a single task uses the GPU for too
+  // long (its main thread then waits for a lock that no other thread has).
+  const finished = () => lines.filter((line) => line.includes('"type":"result"')).length;
+  const runAll = new Function('process', 'console', 'exports', code);
+  for (let from = 0; from < selection.length; from += 40) {
+    const part = selection.slice(from, from + 40);
+    const process = { argv: ['', '', part.join('/')], exit() {}, stdout: { write } };
+    const expected = finished() + part.length;
+    runAll(process, output, {});
+    // Asynchronous tests are still running.
+    for (let i = 0; i < 300 && finished() < expected; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (finished() < expected) results.failed.push(`${name}: some tests did not finish`);
+    await tfTestDevice.queue.onSubmittedWorkDone();
+    if (!globalThis.tfTestReport) {
+      throw new Error(`${name}: the tests did not use the GPU; are they up to date?`);
+    }
+    const [used, ...errors] = tfTestReport().split('\n');
+    for (const entry of used.split(', ').filter(Boolean)) {
+      const [kernel, count] = entry.split(': ');
+      fallbacks[kernel] = (fallbacks[kernel] ?? 0) + Number(count);
+    }
+    results.failed.push(...errors.filter(Boolean).map((e) => `${name}: device error: ${e}`));
+    print(`${name}: ${Math.min(from + 40, selection.length)} of ${selection.length}`);
+  }
+  await tfTestDevice.queue.onSubmittedWorkDone();
+  window.lines = lines;
+  let passed = 0;
+  for (const line of lines) {
+    let result;
+    try { result = JSON.parse(line); } catch { continue; }
+    if (result.type !== 'result') continue;
+    if (result.outcome === 'return' && result.message === '') { passed++; continue; }
+    const id = `${result.file}:${result.index}`;
+    results.failed.push(`${names.get(id) ?? id}: ${result.message}`);
+  }
+  results.passed += passed;
+  results.reports[name] = fallbacks;
+  print(`${name}: ${passed} of ${selection.length} passed`);
+  print(`Fallbacks to the CPU: ${JSON.stringify(fallbacks)}`);
+}
+
+try {
+  if (!navigator.gpu) throw new Error('This browser does not support WebGPU');
+  for (const [name, bundle] of packages) await runTests(name, bundle);
+  print(results.failed.join('\n'));
+} catch (e) {
+  results.error = String(e.stack ?? e);
+  print(results.error);
+}
+results.done = true;
+print('Done');
+</script>

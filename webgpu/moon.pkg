@@ -1,0 +1,13 @@
+import {
+  "bobzhang/tf/kernel",
+  "moonbitlang/core/math",
+}
+
+#cfg(target="js")
+import {
+  "moonbitlang/core/async/js_async",
+}
+
+options(
+  targets: { "device_js.mbt": [ "js" ], "device_none.mbt": [ "not", "js" ] },
+)

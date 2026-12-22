@@ -1,0 +1,379 @@
+// The part that talks to the browser. Everything else in this package is plain
+// MoonBit that produces shaders.
+
+///|
+/// A `GPUDevice`.
+#external
+pub type Device
+
+///|
+#external
+priv type Gpu
+
+///|
+#external
+priv type GpuBuffer
+
+///|
+#external
+priv type JsArray
+
+///|
+/// The device to use, or `None` if the environment has no usable GPU.
+pub async fn Device::request() -> Device? {
+  let device = request_device().wait()
+  if is_null(device) {
+    None
+  } else {
+    Some(device)
+  }
+}
+
+///|
+extern "js" fn is_null(device : Device) -> Bool =
+  #|(device) => device === null
+
+///|
+extern "js" fn request_device() -> @js_async.Promise[Device] =
+  #|async () => {
+  #|  if (!globalThis.navigator?.gpu) return null;
+  #|  const adapter = await navigator.gpu.requestAdapter({
+  #|    powerPreference: 'high-performance',
+  #|  });
+  #|  if (!adapter) return null;
+  #|  // The defaults allow buffers of just 128 MB.
+  #|  const requiredLimits = {};
+  #|  for (const name of ['maxStorageBufferBindingSize', 'maxBufferSize']) {
+  #|    requiredLimits[name] = adapter.limits[name];
+  #|  }
+  #|  return await adapter.requestDevice({ requiredLimits });
+  #|}
+
+///|
+/// Wraps a device with everything needed to run many small jobs efficiently: jobs are
+/// recorded and submitted in batches, and pipelines and buffers are reused.
+extern "js" fn Gpu::new(device : Device) -> Gpu =
+  #|(device) => {
+  #|  const STORAGE = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
+  #|  const UNIFORM_BYTES = 1 << 16;
+  #|  const BATCH = 32;
+  #|  const MAX_POOLED = 1 << 29;
+  #|  const alignment = device.limits.minUniformBufferOffsetAlignment;
+  #|  const pipelines = new Map();
+  #|  const layouts = new Map();
+  #|  const pool = new Map();
+  #|  let pooled = 0;
+  #|  const errors = [];
+  #|  device.addEventListener('uncapturederror', (e) => {
+  #|    errors.push(e.error.message);
+  #|    console.error(e.error.message);
+  #|  });
+  #|  // Parameters of all recorded jobs, written to the GPU in one go.
+  #|  const params = device.createBuffer({
+  #|    size: UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  #|  });
+  #|  const paramsHost = new Uint8Array(UNIFORM_BYTES);
+  #|  let paramsUsed = 0;
+  #|  let encoder = null;
+  #|  let pass = null;
+  #|  let jobs = 0;
+  #|  // Buffers used by jobs that are recorded but not submitted.
+  #|  let pending = new Set();
+  #|
+  #|  const ready = () => (encoder ??= device.createCommandEncoder());
+  #|  const endPass = () => { pass?.end(); pass = null; };
+  #|  const flush = () => {
+  #|    if (!encoder) return;
+  #|    endPass();
+  #|    if (paramsUsed > 0) device.queue.writeBuffer(params, 0, paramsHost, 0, paramsUsed);
+  #|    device.queue.submit([encoder.finish()]);
+  #|    encoder = null;
+  #|    jobs = 0;
+  #|    paramsUsed = 0;
+  #|    pending.clear();
+  #|  };
+  #|  // Four sizes per power of two, so that buffers can be reused for similar tensors.
+  #|  const roundSize = (bytes) => {
+  #|    if (bytes <= 1024) return Math.max(16, Math.ceil(bytes / 16) * 16);
+  #|    const step = 2 ** (Math.floor(Math.log2(bytes - 1)) - 2);
+  #|    return Math.ceil(bytes / step) * step;
+  #|  };
+  #|  const alloc = (bytes) => {
+  #|    const size = roundSize(bytes);
+  #|    const free = pool.get(size);
+  #|    if (free?.length > 0) {
+  #|      pooled -= size;
+  #|      return free.pop();
+  #|    }
+  #|    return device.createBuffer({ size, usage: STORAGE });
+  #|  };
+  #|  const release = (buffer) => {
+  #|    if (pooled + buffer.size > MAX_POOLED) {
+  #|      if (pending.has(buffer)) flush();
+  #|      buffer.destroy();
+  #|      return;
+  #|    }
+  #|    pooled += buffer.size;
+  #|    const free = pool.get(buffer.size);
+  #|    if (free) free.push(buffer); else pool.set(buffer.size, [buffer]);
+  #|  };
+  #|  const layoutFor = (kinds) => {
+  #|    let layout = layouts.get(kinds);
+  #|    if (!layout) {
+  #|      const types = { u: 'uniform', r: 'read-only-storage', w: 'storage' };
+  #|      const group = device.createBindGroupLayout({
+  #|        entries: [...kinds].map((kind, binding) => ({
+  #|          binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: types[kind] },
+  #|        })),
+  #|      });
+  #|      layout = { group, pipeline: device.createPipelineLayout({ bindGroupLayouts: [group] }) };
+  #|      layouts.set(kinds, layout);
+  #|    }
+  #|    return layout;
+  #|  };
+  #|  const run = (key, source, kinds, buffers, values, x, y, z) => {
+  #|    const layout = layoutFor(kinds);
+  #|    let pipeline = pipelines.get(key);
+  #|    if (!pipeline) {
+  #|      const code = source();
+  #|      pipeline = device.createComputePipeline({
+  #|        label: key,
+  #|        layout: layout.pipeline,
+  #|        compute: { module: device.createShaderModule({ code, label: key }), entryPoint: 'main' },
+  #|      });
+  #|      pipeline.source = code;
+  #|      pipelines.set(key, pipeline);
+  #|    } else if (globalThis.tfCheckShaders && pipeline.source !== source()) {
+  #|      errors.push(`Two different shaders share the key ${key}`);
+  #|    }
+  #|    const bytes = Math.max(16, Math.ceil(values.length / 4) * 16);
+  #|    if (paramsUsed + bytes > UNIFORM_BYTES) flush();
+  #|    const offset = paramsUsed;
+  #|    paramsHost.set(new Uint8Array(Int32Array.from(values).buffer), offset);
+  #|    paramsUsed = Math.ceil((offset + bytes) / alignment) * alignment;
+  #|    const entries = [{ binding: 0, resource: { buffer: params, offset, size: bytes } }];
+  #|    buffers.forEach((buffer, i) => {
+  #|      pending.add(buffer);
+  #|      entries.push({ binding: i + 1, resource: { buffer } });
+  #|    });
+  #|    const group = device.createBindGroup({ layout: layout.group, entries });
+  #|    pass ??= ready().beginComputePass();
+  #|    pass.setPipeline(pipeline);
+  #|    pass.setBindGroup(0, group);
+  #|    pass.dispatchWorkgroups(x, y, z);
+  #|    if (++jobs >= BATCH) flush();
+  #|  };
+  #|  const write = (buffer, data) => {
+  #|    // Writes happen before all jobs that are not submitted yet.
+  #|    if (pending.has(buffer)) flush();
+  #|    device.queue.writeBuffer(buffer, 0, data);
+  #|  };
+  #|  const read = async (buffer, bytes) => {
+  #|    const staging = device.createBuffer({
+  #|      size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+  #|    });
+  #|    endPass();
+  #|    ready().copyBufferToBuffer(buffer, 0, staging, 0, bytes);
+  #|    flush();
+  #|    await staging.mapAsync(GPUMapMode.READ);
+  #|    const result = staging.getMappedRange().slice(0);
+  #|    staging.destroy();
+  #|    return result;
+  #|  };
+  #|
+  #|  // WebGPU has no way to wait for results, but drawing a canvas does. Buffers are
+  #|  // copied to canvases as if they were pixels. Transparent pixels lose their color,
+  #|  // so one opaque canvas transfers the colors and another one the alpha channel.
+  #|  const SIDE = 256;
+  #|  let canvases = null;
+  #|  const readSync = (buffer, bytes) => {
+  #|    if (typeof OffscreenCanvas === 'undefined') {
+  #|      throw new Error('This environment can only read GPU data asynchronously');
+  #|    }
+  #|    canvases ??= {
+  #|      host: new OffscreenCanvas(SIDE, SIDE).getContext('2d', { willReadFrequently: true }),
+  #|      gpu: ['opaque', 'premultiplied'].map((alphaMode) => {
+  #|        const canvas = new OffscreenCanvas(SIDE, SIDE);
+  #|        const context = canvas.getContext('webgpu');
+  #|        context.configure({
+  #|          device, format: 'bgra8unorm', usage: GPUTextureUsage.COPY_DST, alphaMode,
+  #|        });
+  #|        return { canvas, context };
+  #|      }),
+  #|    };
+  #|    const { host, gpu } = canvases;
+  #|    const pixels = bytes / 4;
+  #|    const result = new Uint8Array(bytes);
+  #|    for (let from = 0; from < pixels;) {
+  #|      // As many whole rows as possible, then the rest of a row.
+  #|      const left = pixels - from;
+  #|      const height = Math.min(SIDE, Math.max(1, Math.floor(left / SIDE)));
+  #|      const width = Math.min(SIDE, left);
+  #|      gpu.forEach(({ context }) => {
+  #|        endPass();
+  #|        ready().copyBufferToTexture(
+  #|          { buffer, offset: from * 4, bytesPerRow: SIDE * 4 },
+  #|          { texture: context.getCurrentTexture() },
+  #|          { width, height },
+  #|        );
+  #|      });
+  #|      flush();
+  #|      gpu.forEach(({ canvas }, alpha) => {
+  #|        host.clearRect(0, 0, width, height);
+  #|        host.drawImage(canvas, 0, 0);
+  #|        const data = host.getImageData(0, 0, width, height).data;
+  #|        for (let k = 0, o = from * 4; k < data.length; k += 4, o += 4) {
+  #|          if (alpha) {
+  #|            result[o + 3] = data[k + 3];
+  #|          } else {
+  #|            result[o] = data[k + 2];
+  #|            result[o + 1] = data[k + 1];
+  #|            result[o + 2] = data[k];
+  #|          }
+  #|        }
+  #|      });
+  #|      from += width * height;
+  #|    }
+  #|    return result.buffer;
+  #|  };
+  #|  return { alloc, release, write, run, read, readSync, flush, errors };
+  #|}
+
+///|
+/// A buffer of at least `bytes` bytes with arbitrary contents.
+extern "js" fn Gpu::alloc(self : Gpu, bytes : Int32) -> GpuBuffer =
+  #|(gpu, bytes) => gpu.alloc(bytes)
+
+///|
+/// Makes the buffer available for later allocations. Recorded jobs may still use it.
+extern "js" fn Gpu::free(self : Gpu, buffer : GpuBuffer) -> Unit =
+  #|(gpu, buffer) => gpu.release(buffer)
+
+///|
+extern "js" fn Gpu::write_f32(
+  self : Gpu,
+  buffer : GpuBuffer,
+  data : FixedArray[Float],
+) -> Unit =
+  #|(gpu, buffer, data) =>
+  #|  gpu.write(buffer, data instanceof Float32Array ? data : Float32Array.from(data))
+
+///|
+extern "js" fn Gpu::write_i32(
+  self : Gpu,
+  buffer : GpuBuffer,
+  data : FixedArray[Int32],
+) -> Unit =
+  #|(gpu, buffer, data) =>
+  #|  gpu.write(buffer, data instanceof Int32Array ? data : Int32Array.from(data))
+
+///|
+/// Booleans take 32 bits on the GPU.
+extern "js" fn Gpu::write_bool(
+  self : Gpu,
+  buffer : GpuBuffer,
+  data : FixedArray[Byte],
+) -> Unit =
+  #|(gpu, buffer, data) => gpu.write(buffer, Int32Array.from(data))
+
+///|
+fn Gpu::write(self : Gpu, buffer : GpuBuffer, data : Buffer) -> Unit {
+  match data {
+    F32(a) => self.write_f32(buffer, a)
+    I32(a) => self.write_i32(buffer, a)
+    Bool(a) => self.write_bool(buffer, a)
+    _ => abort("strings and complex numbers stay on the host")
+  }
+}
+
+///|
+/// Records a job. `kinds` has a letter for every binding: `u`niform parameters, then
+/// `r`ead and `w`ritten buffers. `source` is only called for keys not seen before.
+extern "js" fn Gpu::run(
+  self : Gpu,
+  key : String,
+  source : () -> String,
+  kinds : String,
+  buffers : FixedArray[GpuBuffer],
+  params : FixedArray[Int32],
+  x : Int32,
+  y : Int32,
+  z : Int32,
+) -> Unit =
+  #|(gpu, key, source, kinds, buffers, params, x, y, z) =>
+  #|  gpu.run(key, source, kinds, buffers, params, x, y, z)
+
+///|
+extern "js" fn Gpu::errors(self : Gpu) -> FixedArray[String] =
+  #|(gpu) => gpu.errors
+
+///|
+extern "js" fn as_f32(data : JsArray) -> FixedArray[Float] =
+  #|(data) => new Float32Array(data)
+
+///|
+extern "js" fn as_i32(data : JsArray) -> FixedArray[Int32] =
+  #|(data) => new Int32Array(data)
+
+///|
+extern "js" fn as_bool(data : JsArray) -> FixedArray[Byte] =
+  #|(data) => Uint8Array.from(new Int32Array(data))
+
+///|
+fn decode(data : JsArray, dtype : DType) -> Buffer {
+  match dtype {
+    I32 => I32(as_i32(data))
+    Bool => Bool(as_bool(data))
+    _ => F32(as_f32(data))
+  }
+}
+
+///|
+extern "js" fn Gpu::try_read_sync(
+  self : Gpu,
+  buffer : GpuBuffer,
+  bytes : Int32,
+  failed : (String) -> Unit,
+) -> JsArray =
+  #|(gpu, buffer, bytes, failed) => {
+  #|  try {
+  #|    return gpu.readSync(buffer, bytes);
+  #|  } catch (e) {
+  #|    failed(String(e.message ?? e));
+  #|    return null;
+  #|  }
+  #|}
+
+///|
+/// Waits for the GPU. This is slow, prefer `read`.
+fn Gpu::read_sync(
+  self : Gpu,
+  buffer : GpuBuffer,
+  dtype : DType,
+  length : Int32,
+) -> Buffer raise TfError {
+  let mut problem = None
+  let data = self.try_read_sync(buffer, length * 4, e => problem = Some(e))
+  if problem is Some(e) {
+    raise Unsupported(e)
+  }
+  decode(data, dtype)
+}
+
+///|
+extern "js" fn Gpu::read_promise(
+  self : Gpu,
+  buffer : GpuBuffer,
+  bytes : Int32,
+) -> @js_async.Promise[JsArray] =
+  #|(gpu, buffer, bytes) => gpu.read(buffer, bytes)
+
+///|
+async fn Gpu::read(
+  self : Gpu,
+  buffer : GpuBuffer,
+  dtype : DType,
+  length : Int32,
+) -> Buffer {
+  decode(self.read_promise(buffer, length * 4).wait(), dtype)
+}

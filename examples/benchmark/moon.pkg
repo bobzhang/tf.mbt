@@ -1,0 +1,6 @@
+import {
+  "bobzhang/tf",
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")

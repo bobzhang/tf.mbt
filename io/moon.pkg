@@ -1,0 +1,33 @@
+import {
+  "bobzhang/tf",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+}
+
+#cfg(target="js")
+import {
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/encoding/base64",
+}
+
+#cfg(any(target="native", target="wasm"))
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+}
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/double",
+  "moonbitlang/core/encoding/base64",
+} for "test"
+
+options(
+  targets: {
+    "browser_js.mbt": [ "js" ],
+    "files_js.mbt": [ "js" ],
+    "files_native.mbt": [ "native", "wasm" ],
+    "files_test.mbt": [ "js", "native", "wasm" ],
+    "files_none.mbt": [ "wasm-gc" ],
+  },
+)
