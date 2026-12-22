@@ -5,6 +5,7 @@ import {
   "bobzhang/tf/examples/ui",
   "bobzhang/tf/examples/writer/model",
   "bobzhang/tf/webgpu",
+  "moonbitlang/core/async",
 }
 
 supported_targets = "js"

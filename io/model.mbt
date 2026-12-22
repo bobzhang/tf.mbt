@@ -192,10 +192,13 @@ pub impl IoHandler for Files with fn load(self) {
   let json = parse_model(self.path, (self.read)(self.path))
   let (directory, query) = split_path(self.path)
   let prefix = self.weights_prefix.unwrap_or(directory)
-  let parts = []
-  for path in weight_paths(json) {
-    parts.push((self.read)(prefix + strip_dot(path) + query))
-  }
+  // Large models have hundreds of files.
+  let parts = @async.all(
+    weight_paths(json).map(path => {
+      () => (self.read)(prefix + strip_dot(path) + query)
+    }),
+    max_concurrency=16,
+  )
   let data = if parts is [data] { data } else { join(parts) }
   ModelArtifacts::from_model_json(json, data)
 }

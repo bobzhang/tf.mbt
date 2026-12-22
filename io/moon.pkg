@@ -1,5 +1,6 @@
 import {
   "bobzhang/tf",
+  "moonbitlang/core/async",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }
@@ -17,9 +18,9 @@ import {
 }
 
 import {
-  "moonbitlang/core/async",
   "moonbitlang/core/double",
   "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/string",
 } for "test"
 
 options(

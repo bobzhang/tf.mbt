@@ -168,11 +168,10 @@ async fn search() -> Unit {
 
 ///|
 async fn writer() -> Unit {
-  let texts = []
-  for name in @model.sources {
-    texts.append(@data.url("/" + name).lines().to_array())
-  }
-  let writer = @model.Writer::new(texts.join("\n"))
+  let files = @async.all(
+    @model.sources.map(name => () => @data.url("/" + name).lines().to_array()),
+  )
+  let writer = @model.Writer::new(files.flatten().join("\n"))
   measure("one training step of the GPT with 1.8M weights", 41, 1, () => {
     writer.learn(read=true)
   })

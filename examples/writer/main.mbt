@@ -16,11 +16,12 @@ async fn main {
   // The page says so itself, see webgpu.js.
   guard gpu is Some(gpu) else { return }
   @tf.register_backend("webgpu", gpu, priority=3)
-  let texts = []
-  for name in @model.sources {
-    texts.append(@data.url("../../" + name).lines().to_array())
-  }
-  let writer = @model.Writer::new(texts.join("\n"))
+  let files = @async.all(
+    @model.sources.map(name => {
+      () => @data.url("../../" + name).lines().to_array()
+    }),
+  )
+  let writer = @model.Writer::new(files.flatten().join("\n"))
   if @ui.query("measure") != "" {
     measure(gpu, writer)
     return
