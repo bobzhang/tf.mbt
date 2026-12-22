@@ -11,11 +11,23 @@
 <code>node tools/webgpu/serve.cjs</code>. Milliseconds, the median of several runs. Keep this
 page visible, and the computer free of other work. <code>?only=pool</code> selects some.</p>
 <table id="table"></table>
+<table id="classes"></table>
 <p id="state"></p>
 <pre id="markdown"></pre>
 <script>
 // One library after the other, each in a frame of its own, which prints
-// "time|what|milliseconds" and in the end "Finished".
+// "time|what|milliseconds", "values|picture|scores of all classes" and in the end "Finished".
+//
+// The model is not in this repository, see the README. Without it, that part is left out.
+const MODEL = '/.repos/mobilenet_v2_1.0_224/model.json';
+const demos = '/.repos/tfjs/tfjs-converter/demo';
+const PICTURES = {
+  cat: `${demos}/mobilenet/cat.jpg`,
+  dogs: `${demos}/ssd/image2.jpg`,
+  beach: `${demos}/ssd/image1.jpg`,
+  pizza: '/.repos/tfjs/tfjs-tflite/demo/src/pizza.jpg',
+  mountain: '/.repos/tfjs/tfjs-tflite/demo/src/mountain.jpg',
+};
 const query = new URLSearchParams(location.search);
 const lib = query.get('lib');
 if (lib) {
@@ -26,13 +38,21 @@ if (lib) {
   const files = lib === 'tfjs'
     ? ['/_build/compare/tfjs.js', 'tfjs.js']
     : ['/_build/js/release/build/tools/compare/compare.js'];
-  for (const file of files) {
+  const load = () => files.forEach((file) => {
     const script = document.createElement('script');
     script.src = file;
     script.async = false;
     script.onerror = () => send('ERROR cannot load ' + file);
     document.body.append(script);
-  }
+  });
+  const pictures = (query.get('pictures') ?? '').split(',').filter((name) => name);
+  Promise.all(pictures.map((name) => {
+    const image = new Image();
+    image.id = name;
+    image.src = PICTURES[name];
+    document.body.append(image);
+    return image.decode();
+  })).then(load);
 } else {
   const times = { tfjs: new Map(), 'tf.mbt': new Map() };
   const state = document.getElementById('state');
@@ -54,6 +74,28 @@ if (lib) {
       }
     }
   };
+  const scores = { tfjs: new Map(), 'tf.mbt': new Map() };
+  const showClasses = async () => {
+    if (scores.tfjs.size === 0) return;
+    const { IMAGENET_CLASSES } = await import(`${demos}/mobilenet/imagenet_classes.js`);
+    const best = (values) => {
+      const sum = values.reduce((sum, v) => sum + Math.exp(v), 0);
+      return values.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3)
+        .map(([v, i]) => `${IMAGENET_CLASSES[i].split(',')[0]} ${(Math.exp(v) / sum * 100).toFixed(1)}%`)
+        .join(', ');
+    };
+    const table = document.getElementById('classes');
+    const add = (texts) => {
+      const line = table.insertRow();
+      for (const text of texts) line.insertCell().textContent = text;
+    };
+    add(['picture', 'tfjs', 'tf.mbt', 'largest score', 'largest difference']);
+    for (const [name, old] of scores.tfjs) {
+      const ours = scores['tf.mbt'].get(name) ?? [];
+      const difference = Math.max(...old.map((v, i) => Math.abs(v - ours[i])));
+      add([name, best(old), best(ours), Math.max(...old).toFixed(2), difference.toExponential(1)]);
+    }
+  };
   const run = (lib) => new Promise((resolve) => {
     const frame = document.createElement('iframe');
     query.set('lib', lib);
@@ -66,6 +108,8 @@ if (lib) {
         times[lib].set(name, Number(ms));
         state.textContent = `${lib}: ${name}`;
         show();
+      } else if (kind === 'values') {
+        scores[lib].set(name, ms.split(',').map(Number));
       } else if (e.data === 'Finished') {
         removeEventListener('message', listen);
         frame.remove();
@@ -78,8 +122,13 @@ if (lib) {
     document.body.append(frame);
   });
   (async () => {
+    if ((await fetch(MODEL, { method: 'HEAD' })).ok) {
+      query.set('model', MODEL);
+      query.set('pictures', Object.keys(PICTURES));
+    }
     await run('tfjs');
     await run('tf.mbt');
+    await showClasses();
     const line = (row) => `| ${row.join(' | ')} |`;
     document.getElementById('markdown').textContent =
       [line(head), line(head.map(() => '---')), ...rows().map(line)].join('\n');

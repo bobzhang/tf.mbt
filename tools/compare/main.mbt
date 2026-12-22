@@ -178,6 +178,42 @@ async fn writer() -> Unit {
 }
 
 ///|
+/// Classifies pictures with MobileNet v2, which was trained by Google.
+async fn mobilenet() -> Unit {
+  let url = @ui.query("model")
+  guard url != "" && "MobileNet v2".contains(@ui.query("only")) else { return }
+  let picture = (name : String) => {
+    @browser.from_pixels(@browser.Pixels::by_id(name))
+    .resize_bilinear((224, 224))
+    .div(255)
+    .expand_dims()
+  }
+  let start = @ui.now()
+  let model = @graph.load_graph_model(@io.http(url))
+  for i, name in @ui.query("pictures").split(",") {
+    let name = name.to_owned()
+    let scores = @tf.tidy(() => model.predict([picture(name)])[0])
+    let values = scores.read_data()
+    scores.dispose()
+    if i == 0 {
+      println(
+        "time|MobileNet v2, loading and first picture|\{@ui.now() - start}",
+      )
+    }
+    println("values|\{name}|\{values.map(v => v.to_string()).join(",")}")
+  }
+  let one = @tf.tidy(() => picture("cat"))
+  let many = one.tile([32, 1, 1, 1])
+  let classify = async fn(x : @tf.Tensor) {
+    read(@tf.tidy(() => model.predict([x])[0].sum())) |> ignore
+  }
+  measure("MobileNet v2, one picture", 41, 1, () => classify(one))
+  measure("MobileNet v2, 32 pictures", 15, 1, () => classify(many))
+  @tf.dispose([one, many])
+  model.dispose()
+}
+
+///|
 async fn main {
   let gpu = @webgpu.WebGpuBackend::create()
   guard gpu is Some(gpu) else {
@@ -185,11 +221,15 @@ async fn main {
     return
   }
   @tf.register_backend("webgpu", gpu, priority=3)
+  if @ui.query("backend") != "" {
+    @tf.set_backend(@ui.query("backend"))
+  }
   operations()
   network()
   fluid(256, 20, 15)
   fluid(1024, 5, 11)
   search()
   writer()
+  mobilenet()
   println("Finished")
 }

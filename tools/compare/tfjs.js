@@ -1,7 +1,8 @@
 // The side of tfjs in the comparison, see index.html. main.mbt does the same with this
 // library: change both together.
 
-const only = new URLSearchParams(location.search).get('only') ?? '';
+const parameter = (name) => new URLSearchParams(location.search).get(name) ?? '';
+const only = parameter('only');
 
 // Prints the median of several runs of `f`, in milliseconds. `f` does something `per` times
 // and has to wait for the result.
@@ -257,8 +258,32 @@ const writer = async () => {
   })));
 };
 
+// Classifies pictures with MobileNet v2, which was trained by Google.
+const mobilenet = async () => {
+  if (!parameter('model') || !'MobileNet v2'.includes(only)) return;
+  const picture = (name) => tf.browser.fromPixels(document.getElementById(name))
+    .resizeBilinear([224, 224]).div(255).expandDims();
+  const start = performance.now();
+  const model = await tfc.loadGraphModel(parameter('model'));
+  for (const [i, name] of parameter('pictures').split(',').entries()) {
+    const scores = tf.tidy(() => model.predict(picture(name)));
+    const values = await scores.data();
+    scores.dispose();
+    if (i === 0) {
+      console.log(`time|MobileNet v2, loading and first picture|${performance.now() - start}`);
+    }
+    console.log(`values|${name}|${values.join(',')}`);
+  }
+  const one = tf.tidy(() => picture('cat')), many = one.tile([32, 1, 1, 1]);
+  const classify = (x) => read(tf.tidy(() => model.predict(x).sum()));
+  await measure('MobileNet v2, one picture', 41, 1, () => classify(one));
+  await measure('MobileNet v2, 32 pictures', 15, 1, () => classify(many));
+  tf.dispose([one, many]);
+  model.dispose();
+};
+
 (async () => {
-  await tf.setBackend('webgpu');
+  await tf.setBackend(parameter('backend') || 'webgpu');
   await tf.ready();
   await operations();
   await network();
@@ -266,5 +291,6 @@ const writer = async () => {
   await fluid(1024, 5, 11);
   await search();
   await writer();
+  await mobilenet();
   console.log('Finished');
 })();

@@ -604,3 +604,27 @@ async test "saving a graph model" {
   let x = @tf.tensor([1.0, 2], shape=[1, 2])
   check(model.predict_async([x])[0], [1, 2], [11, 24])
 }
+
+///|
+/// Converters did not always write the format, for example that of MobileNet v2 at
+/// https://storage.googleapis.com/tfjs-models/savedmodel/mobilenet_v2_1.0_224/model.json.
+test "a model without a format" {
+  let json : Json = {
+    "modelTopology": {
+      "node": [
+        {
+          "name": "x",
+          "op": "Placeholder",
+          "attr": { "dtype": { "type": "DT_FLOAT" } },
+        },
+        { "name": "y", "op": "Relu6", "input": ["x"], "attr": {} },
+      ],
+    },
+    "weightsManifest": [],
+  }
+  let artifacts = @io.ModelArtifacts::from_model_json(json, b"")
+  assert_eq(artifacts.format, "graph-model")
+  let model = @graph.GraphModel::from_artifacts(artifacts)
+  let y = model.predict([@tf.tensor([-1.0, 3, 8])])[0]
+  assert_eq(y.data(), [0, 3, 6])
+}

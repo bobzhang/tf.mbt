@@ -142,7 +142,8 @@ needs one.
 The WebGPU backend does not run element-wise operations, broadcasts, slices, transpositions
 and the like right away. It remembers them until a result is needed, and then turns all of
 them into a single shader. `a.mul(b).add(c).relu()` is one shader, and the intermediate
-results take no memory. Nothing in a program has to change for this.
+results take no memory. Matrix products and convolutions wait for what follows them, so
+`x.conv2d(w).add(b).relu()` is one shader too. Nothing in a program has to change for this.
 
 `WebGpuBackend::counters` tells how many shaders ran and how much memory is in use, and
 `WebGpuBackend::profile` measures the time of every shader on the GPU. `@browser.draw` shows
@@ -321,33 +322,47 @@ The same work with the WebGPU backend of tfjs, from `tools/compare`:
 
 | | tfjs | tf.mbt | faster by |
 | --- | --- | --- | --- |
-| `matMul`, 512×512 | 0.24 | 0.22 | 1.1× |
-| `conv2d`, 8×64×64×16 to 32 channels | 0.52 | 0.28 | 1.9× |
-| its gradient | 7.9 | 1.1 | 7.0× |
-| `depthwiseConv2d`, 4×256×256×32 | 3.9 | 1.7 | 2.3× |
-| `maxPool` 2×2, 4×256×256×32 | 1.1 | 0.44 | 2.5× |
-| its gradient | 6.4 | 2.0 | 3.3× |
-| `avgPool` 3×3, 4×256×256×32 | 4.5 | 1.6 | 2.8× |
+| `matMul`, 512×512 | 0.24 | 0.20 | 1.2× |
+| `conv2d`, 8×64×64×16 to 32 channels | 0.52 | 0.26 | 2.0× |
+| its gradient | 8.0 | 0.74 | 11× |
+| `depthwiseConv2d`, 4×256×256×32 | 4.0 | 0.88 | 4.5× |
+| `maxPool` 2×2, 4×256×256×32 | 1.1 | 0.46 | 2.5× |
+| its gradient | 6.5 | 2.0 | 3.2× |
+| `avgPool` 3×3, 4×256×256×32 | 4.6 | 1.6 | 2.8× |
 | its gradient | 14 | 7.7 | 1.9× |
 | `add`, 1M elements | 0.40 | 0.08 | 5.0× |
 | `softmax`, 1M elements | 0.40 | 0.20 | 2.0× |
-| `transpose`, 1M elements | 0.40 | 0.22 | 1.8× |
-| 8 element-wise operations, 1M elements | 0.72 | 0.10 | 7.2× |
-| training a small convolutional network, 4 epochs | 94 | 30 | 3.1× |
-| one step of the fluid, 256×256 | 2.7 | 0.58 | 4.7× |
-| one step of the fluid, 1024×1024 | 44 | 10 | 4.3× |
-| gradients of the fluid through 16 steps, 96×96 | 50 | 17 | 2.9× |
-| one training step of the GPT with 1.8M weights | 250 | 47 | 5.4× |
+| `transpose`, 1M elements | 0.42 | 0.22 | 1.9× |
+| 8 element-wise operations, 1M elements | 0.76 | 0.10 | 7.6× |
+| training a small convolutional network, 4 epochs | 95 | 31 | 3.1× |
+| one step of the fluid, 256×256 | 2.7 | 0.59 | 4.5× |
+| one step of the fluid, 1024×1024 | 46 | 11 | 4.3× |
+| gradients of the fluid through 16 steps, 96×96 | 54 | 17 | 3.1× |
+| one training step of the GPT with 1.8M weights | 254 | 46 | 5.5× |
+| MobileNet v2, from loading to the first result | 54 | 49 | 1.1× |
+| MobileNet v2, one picture | 1.9 | 1.3 | 1.5× |
+| MobileNet v2, 32 pictures | 47 | 17 | 2.7× |
 
 These are milliseconds again, and medians. Single operations include the sum of their
 result, which makes sure that they really run. Most of the difference in the larger
-programs comes from running chains of small operations as one shader. This is one computer
-and one browser, and the WebGL and wasm backends of tfjs were not measured.
+programs comes from running several operations as one shader. This is one computer and one
+browser, and the WebGL and wasm backends of tfjs were not measured. Loading is from the
+same computer, after the browser has compiled the shaders once.
+
+MobileNet v2 is a model that Google trained. Both libraries find the same three most
+likely classes in five photos. Where both get the same pixels from the browser, the scores
+of all 1001 classes agree to 0.001. For two photos, the browser rounds some pixels
+differently for tfjs, and the scores differ by up to 0.04, with the highest near 10.
 
 To repeat it, with tfjs and TypeScript as described under [Tests](#tests), open
-`/tools/compare/index.html` after:
+`/tools/compare/index.html` after the following. Without the model, which takes 14 MB, the
+page leaves out that part.
 
 ```
+mkdir .repos/mobilenet_v2_1.0_224
+cd .repos/mobilenet_v2_1.0_224
+curl --remote-name-all "https://storage.googleapis.com/tfjs-models/savedmodel/mobilenet_v2_1.0_224/{model.json,group1-shard[1-4]of4}"
+cd ../..
 node tools/compare/build.cjs
 node tools/webgpu/serve.cjs 8817
 ```

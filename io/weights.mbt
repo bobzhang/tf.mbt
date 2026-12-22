@@ -226,6 +226,28 @@ fn f32(bytes : BytesView, at : Int32) -> Float {
 }
 
 ///|
+/// The first `n` numbers.
+#cfg(not(target="js"))
+fn floats(bytes : BytesView, n : Int32) -> FixedArray[Float] {
+  FixedArray::makei(n, i => f32(bytes, 4 * i))
+}
+
+///|
+#cfg(target="js")
+fn floats(bytes : BytesView, n : Int32) -> FixedArray[Float] {
+  js_floats(bytes.data(), bytes.start_offset(), n)
+}
+
+///|
+#cfg(target="js")
+extern "js" fn js_floats(
+  bytes : Bytes,
+  from : Int32,
+  n : Int32,
+) -> FixedArray[Float] =
+  #|(bytes, from, n) => new Float32Array(bytes.slice(from, from + 4 * n).buffer)
+
+///|
 /// The value of a number with 5 bits for the exponent and 10 for the fraction.
 fn half_to_float(bits : Int32) -> Double {
   let sign = if (bits & 0x8000) != 0 { -1.0 } else { 1.0 }
@@ -303,7 +325,7 @@ fn WeightSpec::decode(
   let buffer : @tf.Buffer = match (stored, self.dtype) {
     (Some(f), I32) => I32(FixedArray::makei(n, i => round(f(i))))
     (Some(f), _) => F32(FixedArray::makei(n, i => Float::from_double(f(i))))
-    (None, F32) => F32(FixedArray::makei(n, i => f32(data, 4 * i)))
+    (None, F32) => F32(floats(data, n))
     (None, I32) =>
       I32(FixedArray::makei(n, i => u32(data, 4 * i).reinterpret_as_int()))
     (None, Bool) => Bool(FixedArray::makei(n, i => data[i]))

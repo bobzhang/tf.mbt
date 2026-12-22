@@ -94,10 +94,11 @@ pub fn ModelArtifacts::from_model_json(
       Some(value) => extra[key] = value
     }
   }
-  let format = if map.get("format") is Some(String(s)) {
-    s
-  } else {
-    "layers-model"
+  let format = match map.get("format") {
+    Some(String(format)) => format
+    // Older converters did not write it.
+    _ if topology is { "node": _, .. } => "graph-model"
+    _ => "layers-model"
   }
   { format, topology, weight_specs, weight_data, extra, }
 }
@@ -204,6 +205,24 @@ pub impl IoHandler for Files with fn load(self) {
 }
 
 ///|
+#cfg(target="js")
+fn join(parts : Array[Bytes]) -> Bytes {
+  js_join(FixedArray::from_array(parts))
+}
+
+///|
+/// Models have many megabytes, for which loops take long.
+#cfg(target="js")
+extern "js" fn js_join(parts : FixedArray[Bytes]) -> Bytes =
+  #|(parts) => {
+  #|  const bytes = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
+  #|  let at = 0;
+  #|  for (const part of parts) { bytes.set(part, at); at += part.length; }
+  #|  return bytes;
+  #|}
+
+///|
+#cfg(not(target="js"))
 fn join(parts : Array[Bytes]) -> Bytes {
   let bytes = FixedArray::make(
     parts.fold(init=0, (n, part) => n + part.length()),

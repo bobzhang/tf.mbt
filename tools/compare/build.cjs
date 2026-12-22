@@ -14,6 +14,9 @@ const out = path.join(root, '_build/compare/tfjs.js');
 
 const resolve = (name, from) => {
   if (name === 'seedrandom' || name === 'long') return path.join(root, `tools/oracle/${name}_stub.cjs`);
+  // The build of tfjs turns these tables into TypeScript.
+  const table = /\.\/op_list\/(\w+)$/.exec(name);
+  if (table) return path.join(tfjs, `tfjs-converter/python/tensorflowjs/op_list/${table[1]}.json`);
   const pkg = /^@tensorflow\/tfjs-([a-z-]+?)(?:\/dist\/(.*))?$/.exec(name);
   const file = pkg ? path.join(tfjs, `tfjs-${pkg[1]}/src`, pkg[2] ?? 'index')
     : name.startsWith('.') ? path.resolve(path.dirname(from), name) : null;
@@ -27,6 +30,7 @@ const add = (file) => {
   const id = ids.size;
   ids.set(file, id);
   let code = fs.readFileSync(file, 'utf8');
+  if (file.endsWith('.json')) code = `module.exports = { json: ${code} };`;
   if (file.endsWith('.ts')) {
     const compilerOptions = {
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017, removeComments: true,
@@ -47,6 +51,7 @@ const entries = [
   'tfjs-core/src/index', 'tfjs-core/src/public/chained_ops/register_all_chained_ops',
   'tfjs-core/src/register_all_gradients', 'tfjs-backend-cpu/src/index',
   'tfjs-backend-webgpu/src/index', 'tfjs-layers/src/index',
+  'tfjs-converter/src/index',
 ].map((name) => add(path.join(tfjs, name + '.ts')));
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, `(() => {
@@ -64,6 +69,7 @@ const require = (id) => {
 const entries = [${entries}].map(require);
 window.tf = entries[0];
 window.tfl = entries[5];
+window.tfc = entries[6];
 })();
 `);
 console.log(`tfjs: ${modules.length} modules, without ${[...missing].join(', ') || 'exceptions'}`);
