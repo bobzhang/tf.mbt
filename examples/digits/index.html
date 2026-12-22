@@ -16,11 +16,17 @@
   .bars .best i { background: var(--accent); }
   .bars .best b, .bars .best span { color: inherit; font-weight: 600; }
   .seen-as { display: flex; gap: 10px; align-items: center; margin: 8px 0 0; }
+  .seen-as button { margin-left: auto; }
   .seen-as canvas { width: 56px; height: 56px; border: 1px solid var(--edge); border-radius: 4px; }
   h2 { font-size: 17px; margin: 24px 0 8px; }
   .wrong { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 12px; min-height: 96px; }
   .wrong li { font-size: 13px; text-align: center; }
   .wrong canvas { width: 100%; max-width: 84px; display: block; margin: 0 auto 2px; border: 1px solid var(--edge); border-radius: 4px; }
+  /* One column: drawing, answer and "Clear" have to be visible together. */
+  @media (max-width: 751px) {
+    .demo > .stage { flex-basis: 100%; max-width: min(100%, 50vh); max-width: min(100%, 50svh); }
+    .demo > .side { flex-basis: 100%; }
+  }
 </style>
 <nav><a href="../index.html">All demos</a></nav>
 <h1>Reading handwritten digits</h1>
@@ -30,11 +36,11 @@ seconds.</p>
 <p id="status" class="notice" role="status" hidden></p>
 <div class="demo">
   <div class="stage">
+    <p id="answer" role="status">Draw a digit</p>
     <canvas id="drawing" class="stage-canvas" width="560" height="560" aria-label="Draw a digit here"></canvas>
-    <div class="seen-as dim"><canvas id="preview" class="pixels" width="28" height="28"></canvas> What the network sees</div>
+    <div class="seen-as dim"><canvas id="preview" class="pixels" width="28" height="28"></canvas> What the network sees <button id="clear">Clear</button></div>
   </div>
   <div class="side">
-    <p id="answer" role="status">Draw a digit</p>
     <ol id="bars" class="bars" start="0">
         <li><b>0</b><div><i></i></div><span></span></li>
         <li><b>1</b><div><i></i></div><span></span></li>
@@ -48,7 +54,6 @@ seconds.</p>
         <li><b>9</b><div><i></i></div><span></span></li>
     </ol>
     <div class="controls">
-      <button id="clear">Clear</button>
       <button id="restart">Learn from scratch</button>
       <label><input type="checkbox" id="train" checked> Keep learning</label>
     </div>
