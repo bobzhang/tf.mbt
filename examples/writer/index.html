@@ -4,10 +4,12 @@
 <meta name="viewport" content="width=device-width">
 <title>A GPT that learns to write MoonBit</title>
 <link rel="stylesheet" href="../demo.css">
+<nav><a href="../index.html">All demos</a></nav>
 <h1>A GPT that learns to write MoonBit</h1>
 <p>This network has the structure of GPT-2, but is tiny and knows nothing yet. It reads the
 source code of this library, letter by letter, and shows what it would write itself. After a
 few hundred steps there are words, and later whole functions.</p>
+<p id="status" class="notice" role="status" hidden></p>
 <div class="demo">
   <div class="stage"><pre id="text" class="text"></pre></div>
   <div class="side">
@@ -27,5 +29,6 @@ few hundred steps there are words, and later whole functions.</p>
     <canvas id="losses" class="plot"></canvas>
   </div>
 </div>
+<script src="../webgpu.js"></script>
 <script src="/_build/js/release/build/examples/writer/writer.js"></script>
 </html>

@@ -6,6 +6,8 @@ struct Grid {
   side : Int32
   /// The column and row of every cell, of shape `[side, side, 2]`
   places : @tf.Tensor
+  /// 0 for the cells at the border, and 1 for all others, of shape `[side, side, 1]`
+  inside : @tf.Tensor
 }
 
 ///|
@@ -15,7 +17,15 @@ fn Grid::new(side : Int32) -> Grid raise {
     let (x, y) = @tf.meshgrid(at, at)
     @tf.stack([x, y], axis=2)
   })
-  { side, places: places.keep(), }
+  let inside = @tf.tidy(() => {
+    @tf.ones([side - 2, side - 2, 1]).pad([(1, 1), (1, 1), (0, 0)])
+  })
+  { side, places: places.keep(), inside: inside.keep(), }
+}
+
+///|
+fn Grid::dispose(self : Grid) -> Unit {
+  @tf.dispose([self.places, self.inside])
 }
 
 ///|
@@ -63,7 +73,9 @@ fn Grid::advect(
 }
 
 ///|
-/// Removes the part of the velocity that would compress the fluid. Returns the new
+/// Removes the part of the velocity that would compress the fluid, and stops it at the
+/// walls. Without walls, cells at the border move their own content inwards again and
+/// again, and get faster in every step until there are no numbers for it. Returns the new
 /// velocity and the pressure, which is a good start for the next step.
 fn Grid::project(
   self : Grid,
@@ -84,7 +96,7 @@ fn Grid::project(
   }
   let (left, right, up, down) = self.neighbors(pressure)
   let slope = @tf.concat([right.sub(left), down.sub(up)], axis=2).mul(0.5)
-  (velocity.sub(slope), pressure)
+  (velocity.sub(slope).mul(self.inside), pressure)
 }
 
 ///|

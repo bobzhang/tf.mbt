@@ -2,7 +2,7 @@
 // one character at a time, with nothing to start from.
 
 ///|
-/// Files to learn from
+/// Files to learn from. tools/pages/build.cjs reads this list as well.
 let sources : Array[String] = [
   "ops_basic.mbt", "ops_array.mbt", "ops_nn.mbt", "ops_reduction.mbt", "ops_linalg.mbt",
   "ops_losses.mbt", "ops_image.mbt", "engine.mbt", "tensor.mbt", "gradients.mbt",
@@ -175,14 +175,12 @@ async fn measure(gpu : @webgpu.WebGpuBackend, writer : Writer) -> Unit {
 ///|
 async fn main {
   let gpu = @webgpu.WebGpuBackend::create()
-  guard gpu is Some(gpu) else {
-    @ui.show("rate", "This demo needs a browser with WebGPU.")
-    return
-  }
+  // The page says so itself, see webgpu.js.
+  guard gpu is Some(gpu) else { return }
   @tf.register_backend("webgpu", gpu, priority=3)
   let texts = []
   for name in sources {
-    texts.append(@data.url("/" + name).lines().to_array())
+    texts.append(@data.url("../../" + name).lines().to_array())
   }
   let writer = Writer::new(texts.join("\n"))
   if @ui.query("measure") != "" {

@@ -22,7 +22,8 @@ fn Fluid::new(side : Int32) -> Fluid raise {
 
 ///|
 fn Fluid::dispose(self : Fluid) -> Unit {
-  @tf.dispose([self.grid.places, self.velocity, self.pressure, self.dye])
+  self.grid.dispose()
+  @tf.dispose([self.velocity, self.pressure, self.dye])
 }
 
 ///|
@@ -164,7 +165,8 @@ fn Search::new(shape : String, side : Int32) -> Search raise {
 
 ///|
 fn Search::dispose(self : Search) -> Unit {
-  @tf.dispose([self.grid.places, self.smoke, self.target])
+  self.grid.dispose()
+  @tf.dispose([self.smoke, self.target])
   self.velocity.dispose()
   self.optimizer.dispose()
 }
@@ -302,10 +304,8 @@ async fn learn(canvas : @browser.Canvas) -> Unit {
 ///|
 async fn main {
   let gpu = @webgpu.WebGpuBackend::create()
-  guard gpu is Some(gpu) else {
-    @ui.show("rate", "This demo needs a browser with WebGPU.")
-    return
-  }
+  // The page says so itself, see webgpu.js.
+  guard gpu is Some(gpu) else { return }
   @tf.register_backend("webgpu", gpu, priority=3)
   if @ui.query("measure") != "" {
     let side = @string.parse_int(@ui.query("measure"))

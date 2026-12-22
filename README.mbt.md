@@ -167,7 +167,12 @@ moon build --release --target js examples/fluid examples/automaton examples/writ
 node tools/webgpu/serve.cjs 8817
 ```
 
-Then open `http://localhost:8817/examples/fluid/index.html`, and likewise for the others.
+Then open `http://localhost:8817/examples/`.
+
+`node tools/pages/build.cjs` builds the demos and makes a website of them in `_build/site`,
+which any server can host, in any directory. The workflow `.github/workflows/pages.yml`
+publishes it on GitHub Pages after every push to `main`. For this, choose "GitHub Actions"
+as the source under Settings, Pages.
 
 ## Differences in the API
 

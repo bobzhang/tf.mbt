@@ -4,10 +4,12 @@
 <meta name="viewport" content="width=device-width">
 <title>A fluid made of tensors</title>
 <link rel="stylesheet" href="../demo.css">
+<nav><a href="../index.html">All demos</a></nav>
 <h1>A fluid made of tensors</h1>
 <p>Drag through the fluid to stir it. The simulation consists of ordinary tensor
 operations, so it has gradients like a neural network. The second mode uses them to find
 out how smoke has to be pushed so that it turns into a shape.</p>
+<p id="status" class="notice" role="status" hidden></p>
 <div class="demo">
   <div class="stage"><canvas id="fluid" class="stage-canvas" style="background:#000" width="256" height="256"></canvas></div>
   <div class="side">
@@ -28,5 +30,6 @@ out how smoke has to be pushed so that it turns into a shape.</p>
     <canvas id="losses" class="plot"></canvas>
   </div>
 </div>
+<script src="../webgpu.js"></script>
 <script src="/_build/js/release/build/examples/fluid/fluid.js"></script>
 </html>

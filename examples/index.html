@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>tf.mbt: machine learning in MoonBit, on your GPU</title>
+<meta name="description" content="Demos of a MoonBit port of TensorFlow.js. They train and run in the browser with WebGPU.">
+<link rel="stylesheet" href="demo.css">
+<h1>Machine learning in MoonBit, on your GPU</h1>
+<p>These demos use tf.mbt, a port of TensorFlow.js to MoonBit. Nothing is trained in advance
+and nothing leaves your computer: every network starts from zero and learns in the page.</p>
+<p id="status" class="notice" role="status" hidden></p>
+<div class="cards">
+  <a class="card" href="fluid/index.html">
+    <img src="images/fluid.jpg" width="426" height="426" alt="Clouds of colored smoke, swirling into each other">
+    <h2>A fluid made of tensors</h2>
+    <p>Stir it with the mouse, or let gradients through the whole simulation push smoke into a
+    shape.</p>
+  </a>
+  <a class="card" href="automaton/index.html">
+    <img class="pixels" src="images/automaton.jpg" width="426" height="426" alt="A green gecko made of large pixels">
+    <h2>Growing pictures from one cell</h2>
+    <p>Cells that only see their neighbors learn to grow a picture together, and to repair
+    it.</p>
+  </a>
+  <a class="card" href="writer/index.html">
+    <img src="images/writer.jpg" width="426" height="426" alt="Text that looks like the source code of a MoonBit function">
+    <h2>A GPT that learns to write MoonBit</h2>
+    <p>A tiny GPT-2 reads the source code of this library and shows what it would write
+    itself.</p>
+  </a>
+</div>
+<script src="webgpu.js"></script>
+</html>

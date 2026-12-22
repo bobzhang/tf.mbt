@@ -277,10 +277,8 @@ async fn Trainer::step(self : Trainer, steps : Int32) -> Unit {
 ///|
 async fn main {
   let gpu = @webgpu.WebGpuBackend::create()
-  guard gpu is Some(gpu) else {
-    @ui.show("status", "This demo needs a browser with WebGPU.")
-    return
-  }
+  // The page says so itself, see webgpu.js.
+  guard gpu is Some(gpu) else { return }
   @tf.register_backend("webgpu", gpu, priority=3)
   let canvas = @browser.Canvas::by_id("cells")
   let mut trainer = Trainer::new(@ui.text("emoji"))
