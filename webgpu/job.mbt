@@ -168,12 +168,12 @@ fn WebGpuBackend::submit_to(
   inputs? : Array[Entry],
 ) -> Unit raise TfError {
   let buffers = match inputs {
-    Some(entries) => entries.map(entry => self.realize(entry))
+    Some(entries) => entries.map(entry => self.memory(entry))
     None => job.inputs.map(input => self.on_gpu(input.1))
   }
   if job.fused is Some(fused) {
     for b in fused.bindings {
-      buffers.push(self.realize(b.entry))
+      buffers.push(self.memory(b.entry))
     }
   }
   let inputs = buffers.length()

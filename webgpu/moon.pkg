@@ -1,5 +1,6 @@
 import {
   "bobzhang/tf/kernel",
+  "bobzhang/tf/webgpu/internal/schedule",
   "moonbitlang/core/math",
 }
 

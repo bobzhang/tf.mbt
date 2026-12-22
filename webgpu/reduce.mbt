@@ -44,7 +44,7 @@ fn WebGpuBackend::reduce_block(
     }
     let y = self.each(j, out, [outer, chunks, inner], () => {
       let read = match fused {
-        Some(f) => "compute(at); let v = v\{f.terms.length() - 1};"
+        Some(f) => "compute(at); let v = v\{f.result};"
         None => "let v = x[at];"
       }
       let truth = if from == F32 { "\{t}(v != 0.0)" } else { "\{t}(v != 0)" }

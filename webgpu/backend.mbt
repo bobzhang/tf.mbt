@@ -32,11 +32,11 @@ priv struct Entry {
   mut lasting : Bool
   /// Was computed as a part of something else already.
   mut fused : Bool
-  // Temporary data of `fuse` and `measure`
-  mut visited : Int32
-  mut viewed : Int32
-  mut term : Int32
-  mut uses : Int32
+  /// At most this many steps are in the plan, including those of its operands.
+  mut steps : Int32
+  /// When it was visited, and its position among everything visited then
+  mut visited : Double
+  mut position : Int32
 }
 
 ///|
@@ -55,10 +55,9 @@ fn Entry::new(
     owners: 1,
     lasting: false,
     fused: false,
+    steps: 1,
     visited: 0,
-    viewed: 0,
-    term: 0,
-    uses: 0,
+    position: 0,
   }
 }
 
@@ -76,8 +75,8 @@ struct WebGpuBackend {
   fallbacks : Map[String, Int32]
   /// How many tensors a shader can use
   max_buffers : Int32
-  /// Changes whenever plans are visited.
-  mut stamp : Int32
+  /// Counts how often plans were visited. An `Int32` could overflow.
+  mut stamp : Double
 }
 
 ///|

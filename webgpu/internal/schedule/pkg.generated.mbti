@@ -1,0 +1,50 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/webgpu/internal/schedule"
+
+// Values
+pub fn schedule(Array[Node], Int32, max_buffers~ : Int32, inline? : Bool) -> Schedule
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub(all) struct Binding {
+  node : Int32
+  wide : Bool
+}
+
+pub struct Dispatch {
+  heavy : Int32?
+  wide : Bool
+  parts : Array[Int32]
+  bindings : Array[Binding]
+  outputs : Array[Int32]
+}
+
+#derive(Eq)
+pub(all) enum Kind {
+  Stored
+  Element
+  Heavy(wide~ : Bool)
+}
+
+pub(all) struct Node {
+  kind : Kind
+  operands : Array[Operand]
+  owners : Int32
+  keep : Bool
+}
+
+pub(all) struct Operand {
+  node : Int32
+  moved : Bool
+}
+
+pub struct Schedule {
+  dispatches : Array[Dispatch]
+  repeated : Array[Int32]
+}
+
+// Type aliases
+
+// Traits

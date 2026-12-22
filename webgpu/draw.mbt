@@ -28,7 +28,7 @@ pub impl Backend for WebGpuBackend with fn draw(self, x, canvas, alpha~) {
   }
   let pixels = self.each(j, I32, [height, stride], () => {
     let read = match fused {
-      Some(f) => "compute(at); return f32(v\{f.terms.length() - 1})"
+      Some(f) => "compute(at); return f32(v\{f.result})"
       None => "return f32(x[at])"
     }
     let scale = if x.dtype == F32 { "255.0" } else { "1.0" }

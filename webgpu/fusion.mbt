@@ -10,6 +10,9 @@
 // the operations that follow:
 //
 //     x.conv2d(w).add(b).relu()    one shader, which only stores the end result
+//
+// Once something is needed, `internal/schedule` decides about all shaders that lead to it
+// before the first one runs. `Fused` writes the code of the parts that run together.
 
 ///|
 /// How a value that has not been computed yet comes about.
@@ -230,21 +233,21 @@ fn WebGpuBackend::plan(
   step : Step,
   operands : Array[Operand],
 ) -> Value raise TfError {
-  while true {
+  // This counts steps twice if several operands need them. Usually it is few enough anyway.
+  let mut steps = operands.fold(init=1, (n, x) => {
+    n + (if x.view is None && x.entry.is_pending() { x.entry.steps } else { 1 })
+  })
+  while steps > MAX_STEPS {
     self.stamp += 1
-    let size = operands.fold(init=PlanSize::{ steps: 1, buffers: 1, }, (a, x) => {
-      a + self.measure(x)
-    })
-    if size.steps <= MAX_STEPS && size.buffers <= self.max_buffers {
-      break
-    }
-    guard self.realize_largest(operands) else { break }
+    steps = operands.fold(init=1, (n, x) => n + self.steps(x))
+    guard steps > MAX_STEPS && self.realize_largest(operands) else { break }
   }
   for x in operands {
     x.entry.owners += 1
   }
   let entry = Entry::new(dtype, size_of(shape))
   entry.plan = Some({ step, operands, })
+  entry.steps = steps
   { dtype, shape, data: self.add(entry), }
 }
 
@@ -259,7 +262,7 @@ fn WebGpuBackend::realize_largest(
   let mut most = 0
   for x in operands {
     self.stamp += 1
-    let { steps, .. } = self.measure(x)
+    let steps = self.steps(x)
     if x.entry.is_pending() && steps > most {
       most = steps
       largest = Some(x.entry)
@@ -304,42 +307,25 @@ fn Entry::is_pending(self : Entry) -> Bool {
 }
 
 ///|
-priv struct PlanSize {
-  steps : Int32
-  buffers : Int32
-}
-
-///|
-impl Add for PlanSize with fn add(a, b) {
-  { steps: a.steps + b.steps, buffers: a.buffers + b.buffers, }
-}
-
-///|
-/// What an operand adds to a plan, not counting what was visited since the last stamp.
-fn WebGpuBackend::measure(self : WebGpuBackend, x : Operand) -> PlanSize {
+/// How many steps an operand adds to a plan, not counting what was visited since the last
+/// stamp.
+fn WebGpuBackend::steps(self : WebGpuBackend, x : Operand) -> Int32 {
   let entry = x.entry
   if x.constant() is Some(_) {
-    return { steps: 0, buffers: 0, }
+    return 0
   }
-  // The same buffer is bound once for access in order, and once for any other.
   if x.view is Some(_) {
-    let seen = entry.viewed == self.stamp
-    entry.viewed = self.stamp
-    return { steps: 1, buffers: if seen { 0 } else { 1 }, }
+    return 1
   }
   if entry.visited == self.stamp {
-    return { steps: 0, buffers: 0, }
+    return 0
   }
   entry.visited = self.stamp
-  guard entry.gpu is None && entry.plan is Some(plan) else {
-    return { steps: 0, buffers: 1, }
-  }
+  guard entry.is_pending() && entry.plan is Some(plan) else { return 0 }
   if plan.step is Held(_) {
-    return { steps: 1, buffers: plan.operands.length(), }
+    return 1
   }
-  plan.operands.fold(init={ steps: 1, buffers: 0, }, (a, y) => {
-    a + self.measure(y)
-  })
+  plan.operands.fold(init=1, (n, y) => n + self.steps(y))
 }
 
 ///|
@@ -365,113 +351,85 @@ priv struct Binding {
 }
 
 ///|
-/// Everything that is necessary to compute one or more plans in one shader.
+/// The code for the parts of a shader that come from plans.
 priv struct Fused {
   /// The shader handles four elements at once.
   wide : Bool
   terms : Array[Term]
   bindings : Array[Binding]
-  /// The plans that take part, with their terms
-  planned : Array[(Entry, Int32)]
-  /// Whether these plans may be a part of a shader that waits
-  joins : Bool
-  /// That shader, with the term of its result
-  mut held : (Entry, Held, Int32)?
+  /// The term of the last part, which the shader is for
+  result : Int32
 }
 
 ///|
-/// `at` gives the number of the term for the entry.
-fn WebGpuBackend::fuse(
-  self : WebGpuBackend,
-  entry : Entry,
-  wide~ : Bool,
-  joins~ : Bool = false,
-) -> Fused {
-  self.stamp += 1
-  let fused = { wide, terms: [], bindings: [], planned: [], joins, held: None, }
-  fused.visit(self.stamp, { entry, view: None, }) |> ignore
-  fused
-}
-
-///|
-fn Fused::bind(self : Fused, entry : Entry, wide : Bool) -> Int32 {
-  for i, b in self.bindings {
-    if physical_equal(b.entry, entry) && b.wide == wide {
-      return i
-    }
-  }
-  self.bindings.push({ entry, wide, })
-  self.bindings.length() - 1
-}
-
-///|
-/// Adds the terms for an operand and returns the last one.
-fn Fused::visit(self : Fused, stamp : Int32, x : Operand) -> Int32 {
-  let entry = x.entry
+/// What a dispatch computes, apart from its heavy node.
+fn Fused::new(
+  dispatch : @schedule.Dispatch,
+  entries : Array[Entry],
+) -> (Fused, FixedArray[Int32]) {
+  let { wide, .. } = dispatch
+  let terms = []
+  // The terms of nodes, or -1
+  let known = FixedArray::make(entries.length(), -1)
   let push = (term : Term) => {
-    self.terms.push(term)
-    self.terms.length() - 1
+    terms.push(term)
+    terms.length() - 1
   }
-  if x.view is None {
-    if entry.visited == stamp {
-      entry.uses += 1
-      return entry.term
+  let binding = (node : Int32, wide : Bool) => {
+    for i, b in dispatch.bindings {
+      if b.node == node && b.wide == wide {
+        return i
+      }
     }
-    entry.visited = stamp
-    entry.uses = 1
+    abort("nothing is bound for an operand")
   }
-  if x.constant() is Some(value) {
-    let term = push(Constant(value, entry.dtype))
-    entry.term = term
-    return term
-  }
-  if x.view is Some(view) {
-    let binding = self.bind(entry, false)
-    return push(Lookup(binding, view.merged(), entry.dtype))
-  }
-  let term = match entry {
-    { gpu: None, plan: Some({ step: Held(held), .. }), .. } =>
-      if self.joins && self.held is None {
-        let term = push(Given)
-        self.held = Some((entry, held, term))
-        term
+  let operand = (x : Operand) => {
+    let { entry, view, } = x
+    if x.constant() is Some(value) {
+      return push(Constant(value, entry.dtype))
+    }
+    let node = entry.position
+    if view is Some(view) {
+      return push(Lookup(binding(node, false), view.merged(), entry.dtype))
+    }
+    if known[node] >= 0 {
+      return known[node]
+    }
+    let term = push(
+      if dispatch.heavy == Some(node) {
+        Given
       } else {
-        push(Read(self.bind(entry, self.wide)))
-      }
-    { gpu: None, plan: Some({ step, operands, }), .. } => {
-      let arguments = operands.map(y => self.visit(stamp, y))
-      let term = match step {
-        // Constants are above.
-        Fill(value) => push(Constant(value, entry.dtype))
-        Random(distribution, seed) => push(Random(distribution, seed))
-        Look => arguments[0]
-        Call(f) => push(Apply(f, entry.dtype, arguments))
-        // See above
-        Held(_) => abort("unreachable")
-      }
-      self.planned.push((entry, term))
-      term
-    }
-    _ => push(Read(self.bind(entry, self.wide)))
-  }
-  entry.term = term
-  term
-}
-
-///|
-/// For every term, whether it needs the result of the shader that waited.
-fn Fused::depends_on_held(self : Fused) -> Array[Bool] {
-  let r = []
-  for term in self.terms {
-    r.push(
-      match term {
-        Given => true
-        Apply(_, _, arguments) => arguments.iter().any(a => r[a])
-        _ => false
+        Read(binding(node, wide))
       },
     )
+    known[node] = term
+    term
   }
-  r
+  let mut result = 0
+  for node in dispatch.parts {
+    let entry = entries[node]
+    guard entry.plan is Some({ step, operands, }) else {
+      abort("a part without a plan")
+    }
+    let arguments = operands.map(operand)
+    result = match step {
+      Fill(value) => push(Constant(value, entry.dtype))
+      Random(distribution, seed) => push(Random(distribution, seed))
+      Look => arguments[0]
+      Call(f) => push(Apply(f, entry.dtype, arguments))
+      Held(_) => abort("a heavy shader is not a part")
+    }
+    known[node] = result
+  }
+  // What the shader continues may be a result itself.
+  if dispatch.heavy is Some(node) && known[node] < 0 {
+    known[node] = push(Given)
+  }
+  let bindings = dispatch.bindings.map(b => Binding::{
+    entry: entries[b.node],
+    wide: b.wide,
+  })
+  ({ wide, terms, bindings, result, }, known)
 }
 
 ///|
@@ -761,123 +719,170 @@ fn Fused::code(self : Fused) -> String {
 }
 
 ///|
+/// The memory of something that has been computed, after copying it to the GPU if
+/// necessary.
+fn WebGpuBackend::memory(self : WebGpuBackend, entry : Entry) -> GpuBuffer {
+  if entry.gpu is Some(buffer) {
+    return buffer
+  }
+  guard entry.host is Some(host) else { abort("not computed yet") }
+  let buffer = self.gpu.alloc(entry.length * 4)
+  self.gpu.write(buffer, host)
+  entry.gpu = Some(buffer)
+  buffer
+}
+
+///|
 /// Computes the entry if necessary, and returns its memory on the GPU.
 fn WebGpuBackend::realize(
   self : WebGpuBackend,
   entry : Entry,
 ) -> GpuBuffer raise TfError {
-  if entry.gpu is Some(buffer) {
-    return buffer
-  }
-  if entry.host is Some(host) {
-    let buffer = self.gpu.alloc(entry.length * 4)
-    self.gpu.write(buffer, host)
-    entry.gpu = Some(buffer)
-    return buffer
-  }
-  guard entry.plan is Some(plan) else { abort("data without storage") }
-  if plan.step is Held(held) {
-    let fused = {
-      wide: held.is_wide(),
-      terms: [],
-      bindings: [],
-      planned: [],
-      joins: true,
-      held: None,
-    }
-    self.start(entry, held, fused, [entry], [])
-    return entry.gpu.unwrap()
-  }
-  let mut fused = self.fuse(entry, wide=true, joins=true)
-  if fused.held is Some((_, held, _)) && !held.is_wide() {
-    fused = self.fuse(entry, wide=false, joins=true)
-  }
-  // Parts may have been stored since the plan was made. Then it has more inputs.
-  let inputs = fused.bindings.length() +
-    (if fused.held is Some((_, held, _)) {
-      held.job.inputs.length()
-    } else {
-      0
-    })
-  if inputs + 1 > self.max_buffers && self.realize_largest(plan.operands) {
-    return self.realize(entry)
-  }
-  let outputs = [entry]
-  let terms = [fused.terms.length() - 1]
-  let depends = fused.depends_on_held()
-  let shared = []
-  let mut stored = fused.held is Some((source, _, _)) &&
-    source.owners > source.uses
-  for pair in fused.planned {
-    let (part, term) = pair
-    // Something else refers to this intermediate result. Unless it is certain to be
-    // needed, it gets its own memory only when it would be computed a second time.
-    if !physical_equal(part, entry) && part.owners > part.uses {
-      shared.push(part)
-      if (part.lasting || part.fused) &&
-        inputs + outputs.length() < self.max_buffers {
-        outputs.push(part)
-        terms.push(term)
-      } else if depends[term] {
-        stored = true
-      }
+  if entry.gpu is None && entry.host is None {
+    let (dispatches, entries) = self.schedule(entry, inline=false)
+    for dispatch in dispatches {
+      self.run(dispatch, entries)
     }
   }
-  guard fused.held is Some((source, held, term)) else {
-    shared.each(part => part.fused = true)
-    self.compute(fused, outputs, terms)
-    return entry.gpu.unwrap()
-  }
-  // Heavy work is never done twice: what may be needed again is stored as well.
-  if stored {
-    if inputs + outputs.length() + 1 > self.max_buffers {
-      self.realize(source) |> ignore
-      return self.realize(entry)
-    }
-    outputs.push(source)
-    terms.push(term)
-  }
-  shared.each(part => part.fused = true)
-  self.start(source, held, fused, outputs, terms)
-  entry.gpu.unwrap()
+  self.memory(entry)
 }
 
 ///|
-/// Runs a shader that waited, which is the plan of `source`, together with the plans that
-/// use its result. Without any terms, it only stores its own result.
-fn WebGpuBackend::start(
+/// Decides about all shaders that lead to an entry. The dispatches refer to positions in
+/// the array of entries.
+fn WebGpuBackend::schedule(
   self : WebGpuBackend,
-  source : Entry,
-  held : Held,
-  fused : Fused,
-  outputs : Array[Entry],
-  terms : Array[Int32],
+  entry : Entry,
+  inline~ : Bool,
+) -> (Array[@schedule.Dispatch], Array[Entry]) {
+  self.stamp += 1
+  let nodes = []
+  let entries = []
+  let target = self.describe(entry, nodes, entries)
+  let { dispatches, repeated, } = @schedule.schedule(
+    nodes,
+    target,
+    max_buffers=self.max_buffers,
+    inline~,
+  )
+  repeated.each(x => entries[x].fused = true)
+  (dispatches, entries)
+}
+
+///|
+/// Adds nodes for the entry and everything it needs, and returns its position. Constants
+/// are not nodes, because shaders get them as parameters.
+fn WebGpuBackend::describe(
+  self : WebGpuBackend,
+  entry : Entry,
+  nodes : Array[@schedule.Node],
+  entries : Array[Entry],
+) -> Int32 {
+  if entry.visited == self.stamp {
+    return entry.position
+  }
+  let operands = []
+  let kind : @schedule.Kind = match entry {
+    { gpu: None, host: None, plan: Some(plan), .. } => {
+      let held = plan.step is Held(_)
+      for x in plan.operands {
+        if held || x.constant() is None {
+          let node = self.describe(x.entry, nodes, entries)
+          operands.push(@schedule.Operand::{
+            node,
+            moved: held || x.view is Some(_),
+          })
+        }
+      }
+      if plan.step is Held(held) {
+        Heavy(wide=held.is_wide())
+      } else {
+        Element
+      }
+    }
+    _ => Stored
+  }
+  entry.visited = self.stamp
+  entry.position = nodes.length()
+  nodes.push({
+    kind,
+    operands,
+    owners: entry.owners,
+    keep: entry.lasting || entry.fused,
+  })
+  entries.push(entry)
+  entry.position
+}
+
+///|
+/// Runs a shader of a schedule.
+fn WebGpuBackend::run(
+  self : WebGpuBackend,
+  dispatch : @schedule.Dispatch,
+  entries : Array[Entry],
 ) -> Unit raise TfError {
-  guard source.plan is Some(plan) else { abort("nothing to start") }
-  let inputs = plan.operands.map(x => x.entry)
-  let t = if fused.wide { "vec4<f32>" } else { "f32" }
-  let (job, finish) = if terms.is_empty() {
-    (held.job, "  r[i] = x;\n")
+  let outputs = dispatch.outputs.map(x => entries[x])
+  // Without any parts, a heavy shader only stores its own result.
+  let fused = if dispatch.parts.is_empty() {
+    None
   } else {
-    let name = outputs.mapi((k, y) => {
-      "\{if y.dtype == F32 { "f" } else { "i" }}\{terms[k]}"
-    })
-    let results = terms.mapi((k, t) => {
-      "  r\{if k == 0 { "" } else { k.to_string() }}[i] = v\{t};\n"
-    })
-    (
-      {
-        ..held.job,
-        name: "\{held.job.name}+\{name.join(".")}",
-        fused: Some(fused),
-        more_outputs: outputs[1:].to_owned(),
-      },
-      "  given = x;\n  compute(i);\n" + results.join(""),
-    )
+    let (fused, terms) = Fused::new(dispatch, entries)
+    Some((fused, dispatch.outputs.map(x => terms[x])))
   }
   for y in outputs {
     y.gpu = Some(self.gpu.alloc(y.length * 4))
   }
+  if dispatch.heavy is Some(x) {
+    guard entries[x].plan is Some({ step: Held(held), operands, }) else {
+      abort("not a heavy shader")
+    }
+    self.start(held, operands.map(x => x.entry), fused, outputs)
+  } else {
+    guard fused is Some((fused, terms)) else { abort("nothing to compute") }
+    self.compute(fused, terms, outputs)
+  }
+  outputs.each(y => self.forget_plan(y))
+}
+
+///|
+/// Tells apart what the same terms are stored as.
+fn output_names(outputs : Array[Entry], terms : Array[Int32]) -> String {
+  outputs
+  .mapi((k, y) => "\{if y.dtype == F32 { "f" } else { "i" }}\{terms[k]}")
+  .join(".")
+}
+
+///|
+/// Stores the terms.
+fn output_code(terms : Array[Int32]) -> String {
+  terms
+  .mapi((k, t) => "  r\{if k == 0 { "" } else { k.to_string() }}[i] = v\{t};\n")
+  .join("")
+}
+
+///|
+/// Runs a shader that waited, together with the plans that use its result.
+fn WebGpuBackend::start(
+  self : WebGpuBackend,
+  held : Held,
+  inputs : Array[Entry],
+  fused : (Fused, Array[Int32])?,
+  outputs : Array[Entry],
+) -> Unit raise TfError {
+  let (job, finish) = match fused {
+    None => (held.job, "  r[i] = x;\n")
+    Some((fused, terms)) =>
+      (
+        {
+          ..held.job,
+          name: "\{held.job.name}+\{output_names(outputs, terms)}",
+          fused: Some(fused),
+          more_outputs: outputs[1:].to_owned(),
+        },
+        "  given = x;\n  compute(i);\n" + output_code(terms),
+      )
+  }
+  let t = if held.is_wide() { "vec4<f32>" } else { "f32" }
   self.submit_to(
     job,
     outputs[0],
@@ -885,38 +890,24 @@ fn WebGpuBackend::start(
     held.groups,
     inputs~,
   )
-  for y in outputs {
-    self.forget_plan(y)
-  }
 }
 
 ///|
+/// Runs a shader that only consists of plans.
 fn WebGpuBackend::compute(
   self : WebGpuBackend,
   fused : Fused,
-  outputs : Array[Entry],
   terms : Array[Int32],
+  outputs : Array[Entry],
 ) -> Unit raise TfError {
-  let name = outputs.mapi((k, y) => {
-    "\{if y.dtype == F32 { "f" } else { "i" }}\{terms[k]}"
-  })
   let j = {
-    ..job(name.join("."), [], [], vec4=true),
+    ..job(output_names(outputs, terms), [], [], vec4=true),
     fused: Some(fused),
     more_outputs: outputs[1:].to_owned(),
   }
-  for y in outputs {
-    y.gpu = Some(self.gpu.alloc(y.length * 4))
-  }
   self.each_of(j, outputs[0], outputs[0].length, () => {
-    let results = terms.mapi((k, t) => {
-      "r\{if k == 0 { "" } else { k.to_string() }}[i] = v\{t};"
-    })
-    "fn element(i: i32) { compute(i); \{results.join(" ")} }"
+    "fn element(i: i32) {\n  compute(i);\n\{output_code(terms)}}"
   })
-  for y in outputs {
-    self.forget_plan(y)
-  }
 }
 
 ///|
@@ -955,11 +946,10 @@ fn WebGpuBackend::inline(
   if entry.plan is Some({ step: Held(_), .. }) {
     return None
   }
-  let fused = self.fuse(entry, wide=false)
-  // One more for the result
-  guard fused.bindings.length() < self.max_buffers else { return None }
-  for pair in fused.planned {
-    pair.0.fused = true
+  let (dispatches, entries) = self.schedule(entry, inline=true)
+  let own = dispatches.length() - 1
+  for dispatch in dispatches[:own] {
+    self.run(dispatch, entries)
   }
-  Some(fused)
+  Some(Fused::new(dispatches[own], entries).0)
 }
