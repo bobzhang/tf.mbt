@@ -110,7 +110,7 @@ fn WebGpuBackend::multiply(
       #|  if (col >= u.cols) { return; }
       #|  for (var n = 0; n < 4; n++) {
       #|    if (row + n < u.rows) {
-      #|      r[(from_ + result_index(batch, row + n, col)) / 4] = sums[n];
+      #|      finish((from_ + result_index(batch, row + n, col)) / 4, sums[n]);
       #|    }
       #|  }
       #|}
@@ -122,7 +122,7 @@ fn WebGpuBackend::multiply(
       #|  for (var n = 0; n < 4; n++) {
       #|    for (var c = 0; c < 4; c++) {
       #|      if (row + n < u.rows && col + c < u.cols) {
-      #|        r[from_ + result_index(batch, row + n, col + c)] = sums[n][c];
+      #|        finish(from_ + result_index(batch, row + n, col + c), sums[n][c]);
       #|      }
       #|    }
       #|  }
@@ -152,7 +152,7 @@ fn WebGpuBackend::multiply(
       #|
     )
   }
-  let products = self.submit(
+  let products = self.hold(
     { ..j, name: "multiply.\{j.name}", },
     F32,
     if parts == 1 {

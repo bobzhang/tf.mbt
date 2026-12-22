@@ -5,7 +5,11 @@
 //     a.mul(b).add(c).relu()    one shader with three inputs instead of three shaders
 //
 // All numbers of such a plan belong to the same position `i` of the result. What needs
-// numbers from other positions, like a matrix product, is a boundary between plans.
+// numbers from other positions, like a matrix product, is a boundary between plans. But
+// matrix products and convolutions wait as well, so that their shaders can continue with
+// the operations that follow:
+//
+//     x.conv2d(w).add(b).relu()    one shader, which only stores the end result
 
 ///|
 /// How a value that has not been computed yet comes about.
@@ -24,7 +28,61 @@ priv enum Step {
   Look
   /// A function of the operands
   Call(Function)
+  /// A shader of its own, whose inputs are the operands. They are in memory already.
+  Held(Held)
 }
+
+///|
+/// A shader that has not been started yet.
+priv struct Held {
+  job : Job
+  /// Calls `finish(i, x)` for every element of the result, or every four of them.
+  code : () -> String
+  groups : (Int32, Int32, Int32)
+}
+
+///|
+/// Whether the shader stores four elements at once.
+fn Held::is_wide(self : Held) -> Bool {
+  self.job.vec4 || self.job.wide.contains("r")
+}
+
+///|
+/// Runs a job for a new tensor, but only when it is needed, see `Held`.
+fn WebGpuBackend::hold(
+  self : WebGpuBackend,
+  job : Job,
+  out : DType,
+  shape : Array[Int32],
+  code : () -> String,
+  groups : (Int32, Int32, Int32),
+) -> Value raise TfError {
+  let operands = []
+  let mut kept = 0
+  for input in job.inputs {
+    let entry = self.entry(input.1.data)
+    // Otherwise whole programs would wait until their end.
+    self.realize(entry) |> ignore
+    entry.owners += 1
+    operands.push({ entry, view: None, })
+    if !entry.lasting {
+      kept += entry.length
+    }
+  }
+  let length = size_of(shape)
+  let entry = Entry::new(out, length)
+  entry.plan = Some({ step: Held({ job, code, groups, }), operands, })
+  let y : Value = { dtype: out, shape, data: self.add(entry), }
+  // A small result should not keep large tensors alive.
+  if kept > MAX_KEPT && kept / 8 > length {
+    self.realize(entry) |> ignore
+  }
+  y
+}
+
+///|
+/// Elements that may wait together with a much smaller result.
+const MAX_KEPT : Int32 = 262144
 
 ///|
 /// A function in the language of shaders.
@@ -180,19 +238,7 @@ fn WebGpuBackend::plan(
     if size.steps <= MAX_STEPS && size.buffers <= self.max_buffers {
       break
     }
-    // Compute the largest part now.
-    let mut largest = None
-    let mut most = 0
-    for x in operands {
-      self.stamp += 1
-      let { steps, .. } = self.measure(x)
-      if x.entry.is_pending() && steps > most {
-        most = steps
-        largest = Some(x.entry)
-      }
-    }
-    guard largest is Some(entry) else { break }
-    self.realize(entry) |> ignore
+    guard self.realize_largest(operands) else { break }
   }
   for x in operands {
     x.entry.owners += 1
@@ -200,6 +246,28 @@ fn WebGpuBackend::plan(
   let entry = Entry::new(dtype, size_of(shape))
   entry.plan = Some({ step, operands, })
   { dtype, shape, data: self.add(entry), }
+}
+
+///|
+/// Computes the largest part of a plan, so that the rest gets smaller. Returns `false` if
+/// all parts are in memory already.
+fn WebGpuBackend::realize_largest(
+  self : WebGpuBackend,
+  operands : Array[Operand],
+) -> Bool raise TfError {
+  let mut largest = None
+  let mut most = 0
+  for x in operands {
+    self.stamp += 1
+    let { steps, .. } = self.measure(x)
+    if x.entry.is_pending() && steps > most {
+      most = steps
+      largest = Some(x.entry)
+    }
+  }
+  guard largest is Some(entry) else { return false }
+  self.realize(entry) |> ignore
+  true
 }
 
 ///|
@@ -266,6 +334,9 @@ fn WebGpuBackend::measure(self : WebGpuBackend, x : Operand) -> PlanSize {
   guard entry.gpu is None && entry.plan is Some(plan) else {
     return { steps: 0, buffers: 1, }
   }
+  if plan.step is Held(_) {
+    return { steps: 1, buffers: plan.operands.length(), }
+  }
   plan.operands.fold(init={ steps: 1, buffers: 0, }, (a, y) => {
     a + self.measure(y)
   })
@@ -278,6 +349,8 @@ priv enum Term {
   Random(@kernel.Distribution, Int32)
   /// Element `i` of a binding
   Read(Int32)
+  /// The result of the shader that these plans are a part of
+  Given
   /// Another element of a binding
   Lookup(Int32, View, DType)
   /// A function, the type of its result, and its arguments
@@ -300,6 +373,10 @@ priv struct Fused {
   bindings : Array[Binding]
   /// The plans that take part, with their terms
   planned : Array[(Entry, Int32)]
+  /// Whether these plans may be a part of a shader that waits
+  joins : Bool
+  /// That shader, with the term of its result
+  mut held : (Entry, Held, Int32)?
 }
 
 ///|
@@ -308,9 +385,10 @@ fn WebGpuBackend::fuse(
   self : WebGpuBackend,
   entry : Entry,
   wide~ : Bool,
+  joins~ : Bool = false,
 ) -> Fused {
   self.stamp += 1
-  let fused = { wide, terms: [], bindings: [], planned: [], }
+  let fused = { wide, terms: [], bindings: [], planned: [], joins, held: None, }
   fused.visit(self.stamp, { entry, view: None, }) |> ignore
   fused
 }
@@ -352,6 +430,14 @@ fn Fused::visit(self : Fused, stamp : Int32, x : Operand) -> Int32 {
     return push(Lookup(binding, view.merged(), entry.dtype))
   }
   let term = match entry {
+    { gpu: None, plan: Some({ step: Held(held), .. }), .. } =>
+      if self.joins && self.held is None {
+        let term = push(Given)
+        self.held = Some((entry, held, term))
+        term
+      } else {
+        push(Read(self.bind(entry, self.wide)))
+      }
     { gpu: None, plan: Some({ step, operands, }), .. } => {
       let arguments = operands.map(y => self.visit(stamp, y))
       let term = match step {
@@ -360,6 +446,8 @@ fn Fused::visit(self : Fused, stamp : Int32, x : Operand) -> Int32 {
         Random(distribution, seed) => push(Random(distribution, seed))
         Look => arguments[0]
         Call(f) => push(Apply(f, entry.dtype, arguments))
+        // See above
+        Held(_) => abort("unreachable")
       }
       self.planned.push((entry, term))
       term
@@ -368,6 +456,22 @@ fn Fused::visit(self : Fused, stamp : Int32, x : Operand) -> Int32 {
   }
   entry.term = term
   term
+}
+
+///|
+/// For every term, whether it needs the result of the shader that waited.
+fn Fused::depends_on_held(self : Fused) -> Array[Bool] {
+  let r = []
+  for term in self.terms {
+    r.push(
+      match term {
+        Given => true
+        Apply(_, _, arguments) => arguments.iter().any(a => r[a])
+        _ => false
+      },
+    )
+  }
+  r
 }
 
 ///|
@@ -401,7 +505,7 @@ fn Fused::params(self : Fused) -> Array[(String, Param)] {
         r.push(("t\{t}_a", Num(a)))
         r.push(("t\{t}_b", Num(b)))
       }
-      Read(_) => ()
+      Read(_) | Given => ()
       Lookup(_, view, dtype) => {
         let strides = @kernel.strides_of(view.shape)
         r.push(("t\{t}_offset", Int(view.offset)))
@@ -443,6 +547,7 @@ fn Fused::key(self : Fused) -> String {
         key.write_string(if dtype == F32 { "f32" } else { "i32" })
       Random(Uniform(_, _), _) => key.write_string("uniform")
       Random(Normal(_, _), _) => key.write_string("normal")
+      Given => key.write_string("given")
       Read(binding) => {
         key.write_char('x')
         key.write_string(binding.to_string())
@@ -600,6 +705,10 @@ fn Fused::code(self : Fused) -> String {
         }
         (F32, "F(u.t\{t}_a) + \{name}(i, u.t\{t}_seed) * F(u.t\{t}_b)")
       }
+      Given => {
+        s.write_string("var<private> given: F;\n")
+        (F32, "given")
+      }
       Read(binding) => (self.bindings[binding].entry.dtype, "b\{binding}[i]")
       Lookup(binding, view, dtype) => {
         s.write_string(self.lookup_code(t, binding, view, dtype))
@@ -666,25 +775,119 @@ fn WebGpuBackend::realize(
     entry.gpu = Some(buffer)
     return buffer
   }
-  guard entry.plan is Some(_) else { abort("data without storage") }
-  let fused = self.fuse(entry, wide=true)
+  guard entry.plan is Some(plan) else { abort("data without storage") }
+  if plan.step is Held(held) {
+    let fused = {
+      wide: held.is_wide(),
+      terms: [],
+      bindings: [],
+      planned: [],
+      joins: true,
+      held: None,
+    }
+    self.start(entry, held, fused, [entry], [])
+    return entry.gpu.unwrap()
+  }
+  let mut fused = self.fuse(entry, wide=true, joins=true)
+  if fused.held is Some((_, held, _)) && !held.is_wide() {
+    fused = self.fuse(entry, wide=false, joins=true)
+  }
+  // Parts may have been stored since the plan was made. Then it has more inputs.
+  let inputs = fused.bindings.length() +
+    (if fused.held is Some((_, held, _)) {
+      held.job.inputs.length()
+    } else {
+      0
+    })
+  if inputs + 1 > self.max_buffers && self.realize_largest(plan.operands) {
+    return self.realize(entry)
+  }
   let outputs = [entry]
   let terms = [fused.terms.length() - 1]
+  let depends = fused.depends_on_held()
+  let shared = []
+  let mut stored = fused.held is Some((source, _, _)) &&
+    source.owners > source.uses
   for pair in fused.planned {
     let (part, term) = pair
     // Something else refers to this intermediate result. Unless it is certain to be
     // needed, it gets its own memory only when it would be computed a second time.
     if !physical_equal(part, entry) && part.owners > part.uses {
+      shared.push(part)
       if (part.lasting || part.fused) &&
-        fused.bindings.length() + outputs.length() < self.max_buffers {
+        inputs + outputs.length() < self.max_buffers {
         outputs.push(part)
         terms.push(term)
+      } else if depends[term] {
+        stored = true
       }
-      part.fused = true
     }
   }
-  self.compute(fused, outputs, terms)
+  guard fused.held is Some((source, held, term)) else {
+    shared.each(part => part.fused = true)
+    self.compute(fused, outputs, terms)
+    return entry.gpu.unwrap()
+  }
+  // Heavy work is never done twice: what may be needed again is stored as well.
+  if stored {
+    if inputs + outputs.length() + 1 > self.max_buffers {
+      self.realize(source) |> ignore
+      return self.realize(entry)
+    }
+    outputs.push(source)
+    terms.push(term)
+  }
+  shared.each(part => part.fused = true)
+  self.start(source, held, fused, outputs, terms)
   entry.gpu.unwrap()
+}
+
+///|
+/// Runs a shader that waited, which is the plan of `source`, together with the plans that
+/// use its result. Without any terms, it only stores its own result.
+fn WebGpuBackend::start(
+  self : WebGpuBackend,
+  source : Entry,
+  held : Held,
+  fused : Fused,
+  outputs : Array[Entry],
+  terms : Array[Int32],
+) -> Unit raise TfError {
+  guard source.plan is Some(plan) else { abort("nothing to start") }
+  let inputs = plan.operands.map(x => x.entry)
+  let t = if fused.wide { "vec4<f32>" } else { "f32" }
+  let (job, finish) = if terms.is_empty() {
+    (held.job, "  r[i] = x;\n")
+  } else {
+    let name = outputs.mapi((k, y) => {
+      "\{if y.dtype == F32 { "f" } else { "i" }}\{terms[k]}"
+    })
+    let results = terms.mapi((k, t) => {
+      "  r\{if k == 0 { "" } else { k.to_string() }}[i] = v\{t};\n"
+    })
+    (
+      {
+        ..held.job,
+        name: "\{held.job.name}+\{name.join(".")}",
+        fused: Some(fused),
+        more_outputs: outputs[1:].to_owned(),
+      },
+      "  given = x;\n  compute(i);\n" + results.join(""),
+    )
+  }
+  for y in outputs {
+    y.gpu = Some(self.gpu.alloc(y.length * 4))
+  }
+  self.submit_to(
+    job,
+    outputs[0],
+    () => "\{(held.code)()}fn finish(i: i32, x: \{t}) {\n\{finish}}\n",
+    held.groups,
+    inputs~,
+  )
+  for y in outputs {
+    self.forget_plan(y)
+  }
 }
 
 ///|
@@ -749,7 +952,12 @@ fn WebGpuBackend::inline(
 ) -> Fused? raise TfError {
   let entry = self.entry(x.data)
   guard entry.is_pending() && !entry.fused else { return None }
+  if entry.plan is Some({ step: Held(_), .. }) {
+    return None
+  }
   let fused = self.fuse(entry, wide=false)
+  // One more for the result
+  guard fused.bindings.length() < self.max_buffers else { return None }
   for pair in fused.planned {
     pair.0.fused = true
   }

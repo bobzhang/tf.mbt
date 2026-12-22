@@ -104,6 +104,12 @@ test "depthwise convolutions with all kinds of windows" {
       xs => xs[0].depthwise_conv2d(xs[1], strides~, dilations~, pad~),
       [[2, 6, 7, 3], [window[0], window[1], 3, 2]],
     )
+    // Four channels at once
+    check_windows(
+      name,
+      xs => xs[0].depthwise_conv2d(xs[1], strides~, dilations~, pad~),
+      [[2, 6, 7, 8], [window[0], window[1], 8, 1]],
+    )
   })
 }
 

@@ -175,6 +175,165 @@ test "random programs, long" {
 }
 
 ///|
+/// A tensor of small integers, usually an old one.
+fn Program::like(self : Program, shape : Array[Int32]) -> @tf.Tensor raise {
+  let old = self.pool.filter(x => x.shape == shape)
+  if old.length() > 0 && self.below(4) > 0 {
+    return old[self.below(old.length())]
+  }
+  let size = shape.fold(init=1, (a, n) => a * n)
+  let values = Array::makei(size, _ => (self.below(7) - 3).to_double())
+  @tf.tensor(values, shape~)
+}
+
+///|
+/// Matrix products and convolutions, whose shaders go on with the operations after them.
+/// All results have the same shape, so that everything can be combined.
+fn Program::product_step(self : Program, channels : Int32) -> @tf.Tensor raise {
+  let shape = [1, 4, 5, channels]
+  let x = self.like(shape)
+  match self.below(12) {
+    0 | 1 => x.conv2d(self.like([3, 3, channels, channels]), pad=Same)
+    2 => x.conv2d(self.like([1, 1, channels, channels]))
+    3 | 4 => x.depthwise_conv2d(self.like([3, 2, channels, 1]), pad=Same)
+    5 =>
+      x
+      .reshape([20, channels])
+      .mat_mul(self.like([channels, channels]))
+      .reshape(shape)
+    6 => {
+      let y = x.transpose(perm=[0, 3, 1, 2])
+      let filter = self.like([2, 2, channels, channels])
+      y
+      .conv2d(filter, pad=Same, format=ChannelsFirst)
+      .maximum(-9)
+      .transpose(perm=[0, 2, 3, 1])
+    }
+    7 | 8 => x.add(self.like(shape))
+    9 => x.mul(self.like([channels]))
+    10 => x.relu().sub(self.like(shape).minimum(self.like([5, 1])))
+    _ =>
+      x
+      .slice([0, 1, 0, 0], [1, 3, 5, channels])
+      .pad([(0, 0), (0, 1), (0, 0), (0, 0)])
+  }
+}
+
+///|
+fn run_products(seed : Int32) -> Array[Array[Double]] raise {
+  let p = {
+    random: @kernel.Alea::new("products \{seed}"),
+    pool: [],
+    results: [],
+  }
+  let results = []
+  let channels = [1, 3, 4, 8][p.below(4)]
+  for _ in 0..<12 {
+    // Intermediate results live until the end of the scope, are kept, or are read.
+    let kept = @tf.tidy(() => {
+      let outside = p.pool.copy()
+      let made = []
+      for _ in 0..<=p.below(5) {
+        let y = p.product_step(channels).clip_by_value(-9, 9)
+        p.pool.push(y)
+        made.push(y)
+        if p.below(6) == 0 {
+          results.push(y.data())
+        }
+      }
+      p.pool.clear()
+      p.pool.append(outside)
+      made.filter(_ => p.below(2) == 0)
+    })
+    p.pool.append(kept)
+    while p.pool.length() > 6 {
+      let x = p.pool.remove(p.below(p.pool.length()))
+      if p.below(2) == 0 {
+        results.push(x.data())
+      }
+      x.dispose()
+    }
+  }
+  for x in p.pool {
+    results.push(x.data())
+    x.dispose()
+  }
+  results
+}
+
+///|
+test "random programs with products and convolutions" {
+  for seed in 0..<60 {
+    let before = @tf.memory()
+    let actual = run_products(seed)
+    let backend = @tf.get_backend()
+    @tf.set_backend("cpu")
+    let expected = {
+      defer (@tf.set_backend(backend) catch { _ => () })
+      run_products(seed)
+    }
+    assert_eq(actual.length(), expected.length())
+    for i, x in actual {
+      assert_eq((seed, i, x), (seed, i, expected[i]))
+    }
+    assert_eq(@tf.memory().num_tensors, before.num_tensors)
+    assert_eq(@tf.memory().num_data_buffers, before.num_data_buffers)
+  }
+}
+
+///|
+/// Shaders can use a limited number of tensors, usually 8. Storing an intermediate result
+/// makes one more of what depends on it.
+test "intermediate results that are stored later" {
+  let tensor = (k : Int32) => {
+    @tf.tensor(Array::makei(256, i => ((i * k + k) % 7 - 3).to_double()), shape=[
+      16, 16,
+    ])
+  }
+  let expected = @tf.tidy(() => {
+    let backend = @tf.get_backend()
+    @tf.set_backend("cpu")
+    defer (@tf.set_backend(backend) catch { _ => () })
+    let mut y = tensor(1).square().add(tensor(1))
+    for k in 2..<8 {
+      y = y.add(tensor(k))
+    }
+    y.data()
+  })
+  let sum = (p : @tf.Tensor, x : @tf.Tensor, c : Array[@tf.Tensor]) => {
+    c.iter().fold(init=p.add(x), (y, c) => y.add(c))
+  }
+  // By reading it
+  @tf.tidy(() => {
+    let x = tensor(1)
+    let c = Array::makei(6, k => tensor(k + 2))
+    let p = x.square()
+    let y = sum(p, x, c)
+    p.data() |> ignore
+    assert_eq(y.data(), expected)
+  })
+  // By using it for a sum
+  @tf.tidy(() => {
+    let x = tensor(1)
+    let c = Array::makei(6, k => tensor(k + 2))
+    let p = x.square()
+    let y = sum(p, x, c)
+    p.data() |> ignore
+    assert_eq(y.sum().item(), expected.iter().fold(init=0.0, (a, b) => a + b))
+  })
+  // By combining it with a matrix product
+  @tf.tidy(() => {
+    let x = tensor(1)
+    let c = Array::makei(6, k => tensor(k + 2))
+    let p = x.square()
+    let y = sum(p, x, c)
+    let z = sum(tensor(8).mat_mul(tensor(9)), p, c[:4].to_owned())
+    z.data() |> ignore
+    assert_eq(y.data(), expected)
+  })
+}
+
+///|
 test "long chains and many inputs" {
   let xs = Array::makei(20, i => @tf.tensor([i, 1, -i].map(v => v.to_double())))
   let mut y = xs[0]

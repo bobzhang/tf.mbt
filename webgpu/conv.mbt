@@ -420,23 +420,33 @@ fn WebGpuBackend::depthwise(
     return None
   }
   let inputs = [("x", x), ("weights", filter)]
-  Some(
-    self.window_job("depthwise", inputs, info, F32, info.out_shape, () => {
-      let body =
-        #|    let k = (w.x * u.f1 + w.y) * u.f2 + w.z;
-        #|    sum += x[in_index(p.x, q, channel)] * weights[k * u.co + p.z];
-      (
-        $|fn element(i: i32) {
-        $|  let p = split(i, u.co, u.n0 * u.n1 * u.n2);
-        $|  let at = position(p.y, out_size());
-        $|  let channel = p.z / (u.co / u.ci);
-        $|  var sum = 0.0;
-        $|\{for_covered(body)}
-        $|  r[i] = sum;
-        $|}
-      )
-    }),
-  )
+  // Whether four adjacent numbers of all tensors belong to the same four channels.
+  let vec4 = info.format is ChannelsLast &&
+    info.in_channels == info.out_channels &&
+    info.out_channels % 4 == 0
+  let name = if vec4 { "depthwise.aligned" } else { "depthwise" }
+  let j = job(geometry_name(name, info), inputs, geometry_params(info), vec4~)
+  let y = self.hold_each(j, F32, info.out_shape, () => {
+    let (step, zero, channel) = if vec4 {
+      (4, "vec4<f32>(0)", "p.z")
+    } else {
+      (1, "0.0", "p.z / (u.co / u.ci)")
+    }
+    let body =
+      $|    let k = (w.x * u.f1 + w.y) * u.f2 + w.z;
+      $|    sum += x[in_index(p.x, q, channel) / \{step}] * weights[(k * u.co + p.z) / \{step}];
+    let code =
+      $|fn element(i: i32) {
+      $|  let p = split(i * \{step}, u.co, u.n0 * u.n1 * u.n2);
+      $|  let at = position(p.y, out_size());
+      $|  let channel = \{channel};
+      $|  var sum = \{zero};
+      $|\{for_covered(body)}
+      $|  finish(i, sum);
+      $|}
+    geometry(info) + code
+  })
+  Some(y)
 }
 
 ///|

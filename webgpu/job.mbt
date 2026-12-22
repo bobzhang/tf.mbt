@@ -145,7 +145,7 @@ fn Job::source(self : Job, out : DType, code : String) -> String {
     },
   )
   for i, y in self.more_outputs {
-    bind("read_write", "r\{i + 1}", element("", y.dtype))
+    bind("read_write", "r\{i + 1}", element("r", y.dtype))
   }
   s.write_string(PRELUDE)
   if self.fused is Some(fused) {
@@ -157,15 +157,20 @@ fn Job::source(self : Job, out : DType, code : String) -> String {
 
 ///|
 /// Runs the job with an explicit number of workgroups. `code` has to define `main`. The
-/// result goes to `out`, which must have memory on the GPU.
+/// result goes to `out`, which must have memory on the GPU. `inputs` are the entries of the
+/// inputs, whose tensors may be gone.
 fn WebGpuBackend::submit_to(
   self : WebGpuBackend,
   job : Job,
   out : Entry,
   code : () -> String,
   groups : (Int32, Int32, Int32),
+  inputs? : Array[Entry],
 ) -> Unit raise TfError {
-  let buffers = job.inputs.map(input => self.on_gpu(input.1))
+  let buffers = match inputs {
+    Some(entries) => entries.map(entry => self.realize(entry))
+    None => job.inputs.map(input => self.on_gpu(input.1))
+  }
   if job.fused is Some(fused) {
     for b in fused.bindings {
       buffers.push(self.realize(b.entry))
@@ -208,21 +213,6 @@ fn WebGpuBackend::output(
 }
 
 ///|
-/// Like `submit_to`, with a new tensor for the result.
-fn WebGpuBackend::submit(
-  self : WebGpuBackend,
-  job : Job,
-  out : DType,
-  shape : Array[Int32],
-  code : () -> String,
-  groups : (Int32, Int32, Int32),
-) -> Value raise TfError {
-  let result = self.output(out, shape)
-  self.submit_to(job, self.entry(result.data), code, groups)
-  result
-}
-
-///|
 /// Limit of WebGPU for the number of workgroups in one direction.
 const MAX_GROUPS : Int32 = 65535
 
@@ -259,22 +249,46 @@ fn WebGpuBackend::each_of(
   count : Int32,
   code : () -> String,
 ) -> Unit raise TfError {
-  let n = if job.vec4 { (count + 3) / 4 } else { count }
+  let (job, groups) = job.for_each(count)
+  self.submit_to(job, out, () => code() + "\n" + EACH, groups)
+}
+
+///|
+/// Like `each`, but waits until the result is needed. `code` has to call `finish(i, x)`
+/// instead of writing to `r`.
+fn WebGpuBackend::hold_each(
+  self : WebGpuBackend,
+  job : Job,
+  out : DType,
+  shape : Array[Int32],
+  code : () -> String,
+) -> Value raise TfError {
+  let (job, groups) = job.for_each(size_of(shape))
+  self.hold(job, out, shape, () => code() + "\n" + EACH, groups)
+}
+
+///|
+const EACH : String =
+  #|@compute @workgroup_size(64)
+  #|fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+  #|  let i = i32(id.y) * u.row + i32(id.x);
+  #|  if (i < u.invocations) { element(i); }
+  #|}
+  #|
+
+///|
+/// The parameters and workgroups for `EACH`.
+fn Job::for_each(self : Job, count : Int32) -> (Job, (Int32, Int32, Int32)) {
+  let n = if self.vec4 { (count + 3) / 4 } else { count }
   let groups = (n + 63) / 64
   // Split into several rows if there are too many workgroups for one.
   let rows = (groups + MAX_GROUPS - 1) / MAX_GROUPS
   let row = (groups + rows - 1) / rows
   let job = {
-    ..job,
-    params: [..job.params, ("invocations", Int(n)), ("row", Int(row * 64))],
+    ..self,
+    params: [..self.params, ("invocations", Int(n)), ("row", Int(row * 64))],
   }
-  let main =
-    #|@compute @workgroup_size(64)
-    #|fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    #|  let i = i32(id.y) * u.row + i32(id.x);
-    #|  if (i < u.invocations) { element(i); }
-    #|}
-  self.submit_to(job, out, () => code() + "\n" + main, (row, rows, 1))
+  (job, (row, rows, 1))
 }
 
 ///|
