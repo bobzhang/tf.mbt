@@ -6,13 +6,6 @@ package "bobzhang/tf/examples/fluid"
 // Errors
 
 // Types and methods
-type Fluid
-
-type Grid
-
-type Push
-
-type Search
 
 // Type aliases
 

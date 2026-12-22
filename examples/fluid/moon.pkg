@@ -1,9 +1,9 @@
 import {
   "bobzhang/tf",
   "bobzhang/tf/browser",
+  "bobzhang/tf/examples/fluid/solver",
   "bobzhang/tf/examples/ui",
   "bobzhang/tf/webgpu",
-  "moonbitlang/core/math",
   "moonbitlang/core/string",
 }
 

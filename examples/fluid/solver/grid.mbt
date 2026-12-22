@@ -2,7 +2,7 @@
 // operations only. So it runs on every backend, and has gradients.
 
 ///|
-struct Grid {
+pub struct Grid {
   side : Int32
   /// The column and row of every cell, of shape `[side, side, 2]`
   places : @tf.Tensor
@@ -11,7 +11,7 @@ struct Grid {
 }
 
 ///|
-fn Grid::new(side : Int32) -> Grid raise {
+pub fn Grid::new(side : Int32) -> Grid raise {
   let places = @tf.tidy(() => {
     let at = @tf.range(0, side.to_double())
     let (x, y) = @tf.meshgrid(at, at)
@@ -24,13 +24,13 @@ fn Grid::new(side : Int32) -> Grid raise {
 }
 
 ///|
-fn Grid::dispose(self : Grid) -> Unit {
+pub fn Grid::dispose(self : Grid) -> Unit {
   @tf.dispose([self.places, self.inside])
 }
 
 ///|
 /// The values to the left, right, above and below every cell. Outside, all is zero.
-fn Grid::neighbors(
+pub fn Grid::neighbors(
   self : Grid,
   x : @tf.Tensor,
 ) -> (@tf.Tensor, @tf.Tensor, @tf.Tensor, @tf.Tensor) raise {
@@ -48,7 +48,7 @@ fn Grid::neighbors(
 ///|
 /// Moves `x`, of shape `[side, side, channels]`, along with the fluid: every cell gets
 /// what was at the place where its content comes from.
-fn Grid::advect(
+pub fn Grid::advect(
   self : Grid,
   x : @tf.Tensor,
   velocity : @tf.Tensor,
@@ -77,7 +77,7 @@ fn Grid::advect(
 /// walls. Without walls, cells at the border move their own content inwards again and
 /// again, and get faster in every step until there are no numbers for it. Returns the new
 /// velocity and the pressure, which is a good start for the next step.
-fn Grid::project(
+pub fn Grid::project(
   self : Grid,
   velocity : @tf.Tensor,
   pressure : @tf.Tensor,
@@ -101,7 +101,7 @@ fn Grid::project(
 
 ///|
 /// Strengthens small whirls, which the coarse grid would smooth out.
-fn Grid::swirl(
+pub fn Grid::swirl(
   self : Grid,
   velocity : @tf.Tensor,
   strength : Double,
@@ -122,7 +122,7 @@ fn Grid::swirl(
 ///|
 /// A soft spot of the given color (or force). Position and radius are relative to the
 /// size of the grid.
-fn Grid::spot(
+pub fn Grid::spot(
   self : Grid,
   x : Double,
   y : Double,

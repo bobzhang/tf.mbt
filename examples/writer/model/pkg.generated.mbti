@@ -1,0 +1,33 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/examples/writer/model"
+
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/layers",
+  "moonbitlang/core/random",
+}
+
+// Values
+pub let sources : Array[String]
+
+// Errors
+
+// Types and methods
+pub struct Writer {
+  letters : Array[Char]
+  codes : Map[Char, Int32]
+  text : @tf.Tensor
+  length : Int32
+  model : @layers.Model
+  embedding : @tf.Variable
+  optimizer : @tf.Optimizer
+  random : @random.Rand
+  losses : Array[Double]
+}
+pub async fn Writer::learn(Self, read~ : Bool) -> Unit
+pub fn Writer::new(String) -> Self raise
+pub async fn Writer::write(Self, Array[Int32], Double) -> Char
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,63 @@
+// Generated file, DON'T EDIT IT
+package "bobzhang/tf/examples/fluid/solver"
+
+import {
+  "bobzhang/tf",
+}
+
+// Values
+pub fn hue(Double) -> Array[Double]
+
+pub fn wanderers(Double) -> Array[Push]
+
+// Errors
+
+// Types and methods
+pub struct Fluid {
+  grid : Grid
+  mut velocity : @tf.Tensor
+  mut pressure : @tf.Tensor
+  mut dye : @tf.Tensor
+}
+pub fn Fluid::dispose(Self) -> Unit
+pub fn Fluid::new(Int32) -> Self raise
+pub fn Fluid::picture(Self) -> @tf.Tensor raise
+pub fn Fluid::step(Self, Array[Push], Double, Int32) -> Unit raise
+
+pub struct Grid {
+  side : Int32
+  places : @tf.Tensor
+  inside : @tf.Tensor
+}
+pub fn Grid::advect(Self, @tf.Tensor, @tf.Tensor) -> @tf.Tensor raise
+pub fn Grid::dispose(Self) -> Unit
+pub fn Grid::neighbors(Self, @tf.Tensor) -> (@tf.Tensor, @tf.Tensor, @tf.Tensor, @tf.Tensor) raise
+pub fn Grid::new(Int32) -> Self raise
+pub fn Grid::project(Self, @tf.Tensor, @tf.Tensor, Int32) -> (@tf.Tensor, @tf.Tensor) raise
+pub fn Grid::spot(Self, Double, Double, Double, Array[Double]) -> @tf.Tensor raise
+pub fn Grid::swirl(Self, @tf.Tensor, Double) -> @tf.Tensor raise
+
+pub(all) struct Push {
+  x : Double
+  y : Double
+  dx : Double
+  dy : Double
+  color : Array[Double]
+}
+
+pub struct Search {
+  grid : Grid
+  smoke : @tf.Tensor
+  target : @tf.Tensor
+  velocity : @tf.Variable
+  optimizer : @tf.Optimizer
+  losses : Array[Double]
+}
+pub fn Search::dispose(Self) -> Unit
+pub async fn Search::improve(Self, Int32, Int32) -> Unit
+pub fn Search::new(@tf.Tensor) -> Self raise
+pub fn Search::run(Self, Int32, Int32, see? : (@tf.Tensor) -> Unit raise) -> @tf.Tensor raise
+
+// Type aliases
+
+// Traits

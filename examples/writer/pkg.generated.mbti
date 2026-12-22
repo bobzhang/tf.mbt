@@ -6,7 +6,6 @@ package "bobzhang/tf/examples/writer"
 // Errors
 
 // Types and methods
-type Writer
 
 // Type aliases
 

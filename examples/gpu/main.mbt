@@ -11,11 +11,13 @@ async fn measure(f : () -> @tf.Tensor raise) -> Double {
   let start = @env.now()
   let mut runs = 0
   while runs == 0 || @env.now() - start < 200 {
+    // The sum needs every result, so that no work can be left out.
     let last = @tf.tidy(() => {
-      for _ in 0..<4 {
-        f().dispose()
+      let mut sum = f().sum()
+      for _ in 1..<5 {
+        sum = sum.add(f().sum())
       }
-      f().sum()
+      sum
     })
     last.read_data() |> ignore
     last.dispose()

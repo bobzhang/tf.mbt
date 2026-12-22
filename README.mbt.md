@@ -307,25 +307,63 @@ And in a browser, from `examples/gpu`, including the time until results can be r
 
 | | JS | WebGPU |
 | --- | --- | --- |
-| `mat_mul`, 512×512 | 40 | 0.18 |
-| `conv2d` | 114 | 0.23 |
-| its gradients | 435 | 6.3 |
-| `softmax`, 1M elements | 9.2 | 0.13 |
-| training a small convolutional network | 3100 | 64 |
+| `mat_mul`, 512×512 | 40 | 0.20 |
+| `conv2d` | 115 | 0.26 |
+| its gradients | 449 | 1.1 |
+| `softmax`, 1M elements | 10 | 0.20 |
+| training a small convolutional network | 3150 | 66 |
 
-New shaders have to be compiled first: the training took 216 ms on the first visit, and 64
-on later ones.
+New shaders have to be compiled first: the training took 216 ms on the first visit.
 
-The demos, before and after element-wise operations were fused, matrix products were split
-and widened, and random numbers and pictures stayed on the GPU:
+### Compared with tfjs
+
+The same work with the WebGPU backend of tfjs, from `tools/compare`:
+
+| | tfjs | tf.mbt | faster by |
+| --- | --- | --- | --- |
+| `matMul`, 512×512 | 0.24 | 0.22 | 1.1× |
+| `conv2d`, 8×64×64×16 to 32 channels | 0.52 | 0.28 | 1.9× |
+| its gradient | 7.9 | 1.1 | 7.0× |
+| `depthwiseConv2d`, 4×256×256×32 | 3.9 | 1.7 | 2.3× |
+| `maxPool` 2×2, 4×256×256×32 | 1.1 | 0.44 | 2.5× |
+| its gradient | 6.4 | 2.0 | 3.3× |
+| `avgPool` 3×3, 4×256×256×32 | 4.5 | 1.6 | 2.8× |
+| its gradient | 14 | 7.7 | 1.9× |
+| `add`, 1M elements | 0.40 | 0.08 | 5.0× |
+| `softmax`, 1M elements | 0.40 | 0.20 | 2.0× |
+| `transpose`, 1M elements | 0.40 | 0.22 | 1.8× |
+| 8 element-wise operations, 1M elements | 0.72 | 0.10 | 7.2× |
+| training a small convolutional network, 4 epochs | 94 | 30 | 3.1× |
+| one step of the fluid, 256×256 | 2.7 | 0.58 | 4.7× |
+| one step of the fluid, 1024×1024 | 44 | 10 | 4.3× |
+| gradients of the fluid through 16 steps, 96×96 | 50 | 17 | 2.9× |
+| one training step of the GPT with 1.8M weights | 250 | 47 | 5.4× |
+
+These are milliseconds again, and medians. Single operations include the sum of their
+result, which makes sure that they really run. Most of the difference in the larger
+programs comes from running chains of small operations as one shader. This is one computer
+and one browser, and the WebGL and wasm backends of tfjs were not measured.
+
+To repeat it, with tfjs and TypeScript as described under [Tests](#tests), open
+`/tools/compare/index.html` after:
+
+```
+node tools/compare/build.cjs
+node tools/webgpu/serve.cjs 8817
+```
+
+### The demos
+
+Before and after element-wise operations were fused, matrix products were split and
+widened, random numbers and pictures stayed on the GPU, and free memory was reused better:
 
 | | before | after |
 | --- | --- | --- |
-| training the automaton through 24 steps | 63 ms, 1039 shaders, 438 MB | 14 ms, 659 shaders, 435 MB |
+| training the automaton through 24 steps | 63 ms, 1039 shaders, 438 MB | 12 ms, 611 shaders, 435 MB |
 | one training step of the GPT with 1.8M weights | 98 ms, 1746 shaders, 1947 MB | 47 ms, 497 shaders, 1072 MB |
-| 20 steps of the fluid, 256×256 | 44 ms, 8803 shaders, 144 MB | 14 ms, 1583 shaders, 40 MB |
-| one step of the fluid, 1024×1024 | 62 ms, 443 shaders, 2307 MB | 12 ms, 82 shaders, 596 MB |
-| gradients of the fluid through 16 steps, 96×96 | 32 ms, 7549 shaders, 349 MB | 19 ms, 1979 shaders, 130 MB |
+| 20 steps of the fluid, 256×256 | 44 ms, 8803 shaders, 144 MB | 12 ms, 1583 shaders, 40 MB |
+| one step of the fluid, 1024×1024 | 62 ms, 443 shaders, 2307 MB | 11 ms, 82 shaders, 600 MB |
+| gradients of the fluid through 16 steps, 96×96 | 32 ms, 7549 shaders, 349 MB | 18 ms, 1981 shaders, 134 MB |
 
 These are medians, and the most memory that was in use. Writing one letter with the GPT
 takes 2 ms as before: such short jobs mostly consist of waiting for the result. Open the

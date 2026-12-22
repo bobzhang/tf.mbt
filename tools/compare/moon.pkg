@@ -1,0 +1,13 @@
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/data",
+  "bobzhang/tf/examples/fluid/solver",
+  "bobzhang/tf/examples/ui",
+  "bobzhang/tf/examples/writer/model",
+  "bobzhang/tf/layers",
+  "bobzhang/tf/webgpu",
+}
+
+supported_targets = "js"
+
+pkgtype(kind: "executable")

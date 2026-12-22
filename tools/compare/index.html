@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tf.mbt and tfjs</title>
+<style>
+  body { font: 14px/1.5 system-ui; margin: 2rem; }
+  td, th { padding: 0.1rem 1rem 0.1rem 0; text-align: right; }
+  td:first-child, th:first-child { text-align: left; }
+</style>
+<h1>tf.mbt and tfjs on WebGPU</h1>
+<p>Build with <code>node tools/compare/build.cjs</code>, then serve the repository with
+<code>node tools/webgpu/serve.cjs</code>. Milliseconds, the median of several runs. Keep this
+page visible, and the computer free of other work. <code>?only=pool</code> selects some.</p>
+<table id="table"></table>
+<p id="state"></p>
+<pre id="markdown"></pre>
+<script>
+// One library after the other, each in a frame of its own, which prints
+// "time|what|milliseconds" and in the end "Finished".
+const query = new URLSearchParams(location.search);
+const lib = query.get('lib');
+if (lib) {
+  const send = (line) => parent.postMessage(line, location.origin);
+  console.log = (...a) => send(a.join(' '));
+  onerror = (message) => send('ERROR ' + message);
+  onunhandledrejection = (e) => send('ERROR ' + (e.reason?.stack ?? e.reason));
+  const files = lib === 'tfjs'
+    ? ['/_build/compare/tfjs.js', 'tfjs.js']
+    : ['/_build/js/release/build/tools/compare/compare.js'];
+  for (const file of files) {
+    const script = document.createElement('script');
+    script.src = file;
+    script.async = false;
+    script.onerror = () => send('ERROR cannot load ' + file);
+    document.body.append(script);
+  }
+} else {
+  const times = { tfjs: new Map(), 'tf.mbt': new Map() };
+  const state = document.getElementById('state');
+  const digits = (ms) => ms < 10 ? ms.toFixed(2) : ms.toFixed(0);
+  const rows = () => [...times.tfjs].map(([name, old]) => {
+    const ours = times['tf.mbt'].get(name);
+    return [name, digits(old), ...(ours ? [digits(ours), (old / ours).toFixed(1) + '×'] : ['', ''])];
+  });
+  const head = ['', 'tfjs', 'tf.mbt', 'faster by'];
+  const show = () => {
+    const table = document.getElementById('table');
+    table.replaceChildren();
+    for (const [i, row] of [head, ...rows()].entries()) {
+      const line = table.insertRow();
+      for (const text of row) {
+        const cell = document.createElement(i ? 'td' : 'th');
+        cell.textContent = text;
+        line.append(cell);
+      }
+    }
+  };
+  const run = (lib) => new Promise((resolve) => {
+    const frame = document.createElement('iframe');
+    query.set('lib', lib);
+    frame.src = '?' + query;
+    frame.height = 10;
+    const listen = (e) => {
+      if (e.source !== frame.contentWindow || typeof e.data !== 'string') return;
+      const [kind, name, ms] = e.data.split('|');
+      if (kind === 'time') {
+        times[lib].set(name, Number(ms));
+        state.textContent = `${lib}: ${name}`;
+        show();
+      } else if (e.data === 'Finished') {
+        removeEventListener('message', listen);
+        frame.remove();
+        resolve();
+      } else {
+        state.textContent = `${lib}: ${e.data}`;
+      }
+    };
+    addEventListener('message', listen);
+    document.body.append(frame);
+  });
+  (async () => {
+    await run('tfjs');
+    await run('tf.mbt');
+    const line = (row) => `| ${row.join(' | ')} |`;
+    document.getElementById('markdown').textContent =
+      [line(head), line(head.map(() => '---')), ...rows().map(line)].join('\n');
+    state.textContent = 'Finished';
+  })();
+}
+</script>

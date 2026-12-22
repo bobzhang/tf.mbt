@@ -37,9 +37,9 @@ copy('examples/webgpu.js');
 for (const image of fs.readdirSync(path.join(root, 'examples/images'))) copy(`examples/images/${image}`);
 
 // What the GPT learns from
-const list = read('examples/writer/main.mbt').toString().match(/let sources[^=]*= \[([^\]]*)\]/)[1];
+const list = read('examples/writer/model/writer.mbt').toString().match(/let sources[^=]*= \[([^\]]*)\]/)[1];
 const sources = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-if (sources.length === 0) throw new Error('found no sources in examples/writer/main.mbt');
+if (sources.length === 0) throw new Error('found no sources in examples/writer/model/writer.mbt');
 sources.forEach(copy);
 
 write('index.html', `<!doctype html>
