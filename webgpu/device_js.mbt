@@ -63,6 +63,7 @@ extern "js" fn Gpu::new(device : Device) -> Gpu =
   #|  const alignment = device.limits.minUniformBufferOffsetAlignment;
   #|  const pipelines = new Map();
   #|  const layouts = new Map();
+  #|  // Free buffers by size, the sizes in the order in which they were last used.
   #|  const pool = new Map();
   #|  let pooled = 0;
   #|  const errors = [];
@@ -105,9 +106,14 @@ extern "js" fn Gpu::new(device : Device) -> Gpu =
   #|    const step = 2 ** (Math.floor(Math.log2(bytes - 1)) - 2);
   #|    return Math.ceil(bytes / step) * step;
   #|  };
+  #|  const used = (size) => {
+  #|    const free = pool.get(size);
+  #|    if (free) { pool.delete(size); pool.set(size, free); }
+  #|    return free;
+  #|  };
   #|  const alloc = (bytes) => {
   #|    const size = roundSize(bytes);
-  #|    const free = pool.get(size);
+  #|    const free = used(size);
   #|    if (free?.length > 0) {
   #|      pooled -= size;
   #|      return free.pop();
@@ -117,15 +123,20 @@ extern "js" fn Gpu::new(device : Device) -> Gpu =
   #|    return device.createBuffer({ size, usage: STORAGE });
   #|  };
   #|  const release = (buffer) => {
-  #|    if (pooled + buffer.size > MAX_POOLED) {
-  #|      if (pending.has(buffer)) flush();
-  #|      counters.bytes -= buffer.size;
-  #|      buffer.destroy();
-  #|      return;
-  #|    }
   #|    pooled += buffer.size;
-  #|    const free = pool.get(buffer.size);
+  #|    const free = used(buffer.size);
   #|    if (free) free.push(buffer); else pool.set(buffer.size, [buffer]);
+  #|    // Give up sizes that were not needed for the longest time.
+  #|    while (pooled > MAX_POOLED) {
+  #|      const [size, oldest] = pool.entries().next().value;
+  #|      const old = oldest.pop();
+  #|      if (oldest.length === 0) pool.delete(size);
+  #|      if (!old) continue;
+  #|      if (pending.has(old)) flush();
+  #|      pooled -= size;
+  #|      counters.bytes -= size;
+  #|      old.destroy();
+  #|    }
   #|  };
   #|  const layoutFor = (kinds) => {
   #|    let layout = layouts.get(kinds);

@@ -132,6 +132,27 @@ async fn main {
       assert_true(backend.errors().is_empty())
     })
   }
+  if gpu is Some(backend) {
+    check("large tensors from single numbers", () => {
+      // The GPU computes them on the way, instead of the CPU making and uploading them.
+      let before = backend.counters().peak_bytes
+      let one = @tf.scalar(1)
+      let y = @tf.tidy(() => one.broadcast_to([4000, 4000]).sum())
+      assert_eq(y.read_data()[0], 1.6e7)
+      assert_true(backend.counters().peak_bytes - before < 1.0e7)
+    })
+    check("memory for tensors of many sizes", () => {
+      // 1.6 GB in total. Of what is free again, 512 MB are kept.
+      for i in 1..<=20 {
+        let x = @tf.random_uniform([1, 1000, 1000 * i, 1])
+        let y = @tf.tidy(() => x.max_pool([1000, 1]).min())
+        assert_true(y.read_data()[0] > 0.9)
+        @tf.dispose([x, y])
+      }
+      assert_true(backend.counters().bytes < 6.0e8)
+      assert_true(backend.errors().is_empty())
+    })
+  }
   check("images", () => {
     let y = @browser.from_pixels(@browser.Pixels::by_id("image"))
     assert_eq(y.shape, [40, 60, 3])

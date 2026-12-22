@@ -57,6 +57,24 @@ fn geometry(info : ConvInfo) -> String {
     $|  if (any(q < vec3<i32>(0)) || any(q >= in_size())) { return NOWHERE; }
     $|  return q;
     $|}
+    $|// Elements `w` of the window at output `at` cover an input if
+    $|// `first_covered(at) <= w < end_covered(at)`.
+    $|fn window_start(at: vec3<i32>) -> vec3<i32> {
+    $|  return at * vec3<i32>(u.s0, u.s1, u.s2) - vec3<i32>(u.p0, u.p1, u.p2);
+    $|}
+    $|fn first_covered(at: vec3<i32>) -> vec3<i32> {
+    $|  let step = vec3<i32>(u.dl0, u.dl1, u.dl2);
+    $|  return (max(-window_start(at), vec3<i32>(0)) + step - 1) / step;
+    $|}
+    $|fn end_covered(at: vec3<i32>) -> vec3<i32> {
+    $|  let step = vec3<i32>(u.dl0, u.dl1, u.dl2);
+    $|  let rest = max(in_size() - window_start(at), vec3<i32>(0));
+    $|  return min(window_size(), (rest + step - 1) / step);
+    $|}
+    $|fn count_covered(at: vec3<i32>) -> f32 {
+    $|  let n = max(end_covered(at) - first_covered(at), vec3<i32>(0));
+    $|  return f32(n.x * n.y * n.z);
+    $|}
     $|// The output whose window covers input `at` with its element `w`.
     $|fn covering(at: vec3<i32>, w: vec3<i32>) -> vec3<i32> {
     $|  let step = vec3<i32>(u.s0, u.s1, u.s2);
@@ -328,13 +346,45 @@ fn WebGpuBackend::conv_backprop_input(
 }
 
 ///|
-/// Runs `body` for every window element `w` (a position).
-fn for_window(body : String) -> String {
+/// Runs `body` for the elements `w` of the window at output `at` that cover an input,
+/// which is `q`.
+fn for_covered(body : String) -> String {
   (
-    $|  for (var w0 = 0; w0 < u.f0; w0++) {
-    $|  for (var w1 = 0; w1 < u.f1; w1++) {
-    $|  for (var w2 = 0; w2 < u.f2; w2++) {
+    $|  let start = window_start(at);
+    $|  let low = first_covered(at);
+    $|  let high = end_covered(at);
+    $|  for (var w0 = low.x; w0 < high.x; w0++) {
+    $|  for (var w1 = low.y; w1 < high.y; w1++) {
+    $|  for (var w2 = low.z; w2 < high.z; w2++) {
     $|    let w = vec3<i32>(w0, w1, w2);
+    $|    let q = start + w * vec3<i32>(u.dl0, u.dl1, u.dl2);
+    $|\{body}
+    $|  }}}
+    $|
+  )
+}
+
+///|
+/// Runs `body` for the outputs `o` whose windows cover input `at`, with their element `w`.
+fn for_covering(body : String) -> String {
+  (
+    $|  let step = vec3<i32>(u.s0, u.s1, u.s2);
+    $|  let dilation = vec3<i32>(u.dl0, u.dl1, u.dl2);
+    $|  let dilated = any(dilation != vec3<i32>(1));
+    $|  let padded = at + vec3<i32>(u.p0, u.p1, u.p2);
+    $|  let reach = (window_size() - 1) * dilation;
+    $|  let low = (max(padded - reach, vec3<i32>(0)) + step - 1) / step;
+    $|  let high = min(padded / step + 1, out_size());
+    $|  for (var o0 = low.x; o0 < high.x; o0++) {
+    $|  for (var o1 = low.y; o1 < high.y; o1++) {
+    $|  for (var o2 = low.z; o2 < high.z; o2++) {
+    $|    let o = vec3<i32>(o0, o1, o2);
+    $|    let distance = padded - o * step;
+    $|    var w = distance;
+    $|    if (dilated) {
+    $|      w = distance / dilation;
+    $|      if (any(w * dilation != distance)) { continue; }
+    $|    }
     $|\{body}
     $|  }}}
     $|
@@ -371,17 +421,15 @@ fn WebGpuBackend::depthwise(
   Some(
     self.window_job("depthwise", inputs, info, F32, info.out_shape, () => {
       let body =
-        #|    let q = covered(at, w);
-        #|    if (q.x >= 0) {
-        #|      let k = (w0 * u.f1 + w1) * u.f2 + w2;
-        #|      sum += x[in_index(p.x, q, p.z / (u.co / u.ci))] * weights[k * u.co + p.z];
-        #|    }
+        #|    let k = (w.x * u.f1 + w.y) * u.f2 + w.z;
+        #|    sum += x[in_index(p.x, q, channel)] * weights[k * u.co + p.z];
       (
         $|fn element(i: i32) {
         $|  let p = split(i, u.co, u.n0 * u.n1 * u.n2);
         $|  let at = position(p.y, out_size());
+        $|  let channel = p.z / (u.co / u.ci);
         $|  var sum = 0.0;
-        $|\{for_window(body)}
+        $|\{for_covered(body)}
         $|  r[i] = sum;
         $|}
       )
@@ -407,12 +455,9 @@ fn WebGpuBackend::depthwise_backprop_input(
       info.in_shape,
       () => {
         let body =
-          #|    let o = covering(at, w);
-          #|    if (o.x >= 0) {
-          #|      let k = (w0 * u.f1 + w1) * u.f2 + w2;
-          #|      for (var c = p.z * multiplier; c < (p.z + 1) * multiplier; c++) {
-          #|        sum += dy[out_index(p.x, o, c)] * weights[k * u.co + c];
-          #|      }
+          #|    let k = (w.x * u.f1 + w.y) * u.f2 + w.z;
+          #|    for (var c = p.z * multiplier; c < (p.z + 1) * multiplier; c++) {
+          #|      sum += dy[out_index(p.x, o, c)] * weights[k * u.co + c];
           #|    }
         (
           $|fn element(i: i32) {
@@ -420,7 +465,7 @@ fn WebGpuBackend::depthwise_backprop_input(
           $|  let p = split(i, u.ci, u.m0 * u.m1 * u.m2);
           $|  let at = position(p.y, in_size());
           $|  var sum = 0.0;
-          $|\{for_window(body)}
+          $|\{for_covering(body)}
           $|  r[i] = sum;
           $|}
         )
@@ -466,27 +511,32 @@ fn WebGpuBackend::depthwise_backprop_filter(
 }
 
 ///|
-/// For every output element, the flat index of the largest input element in its window,
-/// or -1 if there is none.
-fn WebGpuBackend::max_positions(
+/// Finds the largest input element in the window of every output element: its flat index,
+/// or -1 if there is none, or its value, or 0.
+fn WebGpuBackend::largest(
   self : WebGpuBackend,
   x : Value,
   info : ConvInfo,
+  positions~ : Bool,
 ) -> Value raise TfError {
-  self.window_job("max_positions", [("x", x)], info, I32, info.out_shape, () => {
+  let (name, out, result) = if positions {
+    ("max_positions", DType::I32, "best")
+  } else {
+    ("max_pool", x.dtype, "value")
+  }
+  self.window_job(name, [("x", x)], info, out, info.out_shape, () => {
     let body =
-      #|    let q = covered(at, w);
-      #|    if (q.x >= 0) {
-      #|      let k = in_index(p.x, q, p.z);
-      #|      if (best < 0 || x[k] > x[best]) { best = k; }
-      #|    }
+      #|    let k = in_index(p.x, q, p.z);
+      #|    let v = x[k];
+      #|    if (best < 0 || v > value) { best = k; value = v; }
     (
       $|fn element(i: i32) {
       $|  let p = split(i, u.co, u.n0 * u.n1 * u.n2);
       $|  let at = position(p.y, out_size());
       $|  var best = -1;
-      $|\{for_window(body)}
-      $|  r[i] = best;
+      $|  var value = \{wgsl_type(x.dtype)}(0);
+      $|\{for_covered(body)}
+      $|  r[i] = \{result};
       $|}
     )
   })
@@ -517,10 +567,7 @@ fn WebGpuBackend::max_pool(
   info : ConvInfo,
 ) -> Value? raise TfError {
   guard size_of(info.out_shape) > 0 else { return None }
-  let positions = self.max_positions(x, info)
-  let result = self.take(x, positions)
-  self.drop(positions)
-  Some(result)
+  Some(self.largest(x, info, positions=false))
 }
 
 ///|
@@ -531,7 +578,7 @@ fn WebGpuBackend::max_pool_with_argmax(
   include_batch : Bool,
 ) -> Array[Value]? raise TfError {
   guard size_of(info.out_shape) > 0 else { return None }
-  let positions = self.max_positions(x, info)
+  let positions = self.largest(x, info, positions=true)
   let values = self.take(x, positions)
   if include_batch {
     return Some([values, positions])
@@ -554,7 +601,7 @@ fn WebGpuBackend::max_pool_grad(
   info : ConvInfo,
 ) -> Value? raise TfError {
   guard dy.dtype == F32 else { return None }
-  let positions = self.max_positions(x, info)
+  let positions = self.largest(x, info, positions=true)
   let inputs = [("dy", dy), ("best", positions)]
   let result = self.window_job(
     "max_pool_grad",
@@ -564,17 +611,14 @@ fn WebGpuBackend::max_pool_grad(
     info.in_shape,
     () => {
       let body =
-        #|    let o = covering(at, w);
-        #|    if (o.x >= 0) {
-        #|      let k = out_index(p.x, o, p.z);
-        #|      if (best[k] == i) { sum += dy[k]; }
-        #|    }
+        #|    let k = out_index(p.x, o, p.z);
+        #|    if (best[k] == i) { sum += dy[k]; }
       (
         $|fn element(i: i32) {
         $|  let p = split(i, u.ci, u.m0 * u.m1 * u.m2);
         $|  let at = position(p.y, in_size());
         $|  var sum = 0.0;
-        $|\{for_window(body)}
+        $|\{for_covering(body)}
         $|  r[i] = sum;
         $|}
       )
@@ -594,16 +638,14 @@ fn WebGpuBackend::avg_pool(
   Some(
     self.window_job("avg_pool", [("x", x)], info, F32, info.out_shape, () => {
       let body =
-        #|    let q = covered(at, w);
-        #|    if (q.x >= 0) { sum += f32(x[in_index(p.x, q, p.z)]); count += 1.0; }
+        #|    sum += f32(x[in_index(p.x, q, p.z)]);
       (
         $|fn element(i: i32) {
         $|  let p = split(i, u.co, u.n0 * u.n1 * u.n2);
         $|  let at = position(p.y, out_size());
         $|  var sum = 0.0;
-        $|  var count = 0.0;
-        $|\{for_window(body)}
-        $|  r[i] = sum / max(count, 1.0);
+        $|\{for_covered(body)}
+        $|  r[i] = sum / max(count_covered(at), 1.0);
         $|}
       )
     }),
@@ -620,26 +662,14 @@ fn WebGpuBackend::avg_pool_grad(
   Some(
     self.window_job("avg_pool_grad", [("dy", dy)], info, F32, info.in_shape, () => {
       let body =
-        #|    let o = covering(at, w);
-        #|    if (o.x >= 0) { sum += dy[out_index(p.x, o, p.z)] / f32(window_count(o)); }
+        #|    // Padding does not count.
+        #|    sum += dy[out_index(p.x, o, p.z)] / count_covered(o);
       (
-        $|// Number of input elements the output averages over: padding does not count.
-        $|fn window_count(at: vec3<i32>) -> i32 {
-        $|  var count = vec3<i32>(0);
-        $|  let start = at * vec3<i32>(u.s0, u.s1, u.s2) - vec3<i32>(u.p0, u.p1, u.p2);
-        $|  let dilation = vec3<i32>(u.dl0, u.dl1, u.dl2);
-        $|  for (var k = 0; k < max(u.f0, max(u.f1, u.f2)); k++) {
-        $|    let q = start + k * dilation;
-        $|    let inside = (vec3<i32>(k) < window_size()) & (q >= vec3<i32>(0)) & (q < in_size());
-        $|    count += select(vec3<i32>(0), vec3<i32>(1), inside);
-        $|  }
-        $|  return count.x * count.y * count.z;
-        $|}
         $|fn element(i: i32) {
         $|  let p = split(i, u.ci, u.m0 * u.m1 * u.m2);
         $|  let at = position(p.y, in_size());
         $|  var sum = 0.0;
-        $|\{for_window(body)}
+        $|\{for_covering(body)}
         $|  r[i] = sum;
         $|}
       )
@@ -661,17 +691,14 @@ fn WebGpuBackend::dilation2d(
   Some(
     self.window_job("dilation2d", inputs, info, F32, info.out_shape, () => {
       let body =
-        #|    let q = covered(at, w);
-        #|    if (q.x >= 0) {
-        #|      let k = (w0 * u.f1 + w1) * u.f2 + w2;
-        #|      best = max(best, x[in_index(p.x, q, p.z)] + weights[k * u.ci + p.z]);
-        #|    }
+        #|    let k = (w.x * u.f1 + w.y) * u.f2 + w.z;
+        #|    best = max(best, x[in_index(p.x, q, p.z)] + weights[k * u.ci + p.z]);
       (
         $|fn element(i: i32) {
         $|  let p = split(i, u.co, u.n0 * u.n1 * u.n2);
         $|  let at = position(p.y, out_size());
         $|  var best = -9007199254740991.0;
-        $|\{for_window(body)}
+        $|\{for_covered(body)}
         $|  r[i] = best;
         $|}
       )

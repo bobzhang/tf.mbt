@@ -263,6 +263,31 @@ fn WebGpuBackend::run_on_cpu(
 const SMALL : Int32 = 128
 
 ///|
+/// Whether a kernel can make a large tensor from a few numbers, like the gradient of a
+/// sum does. The host would need long for that, and then has to upload the result.
+fn is_large(kernel : Kernel, xs : Array[Value]) -> Bool {
+  let size = match kernel {
+    BroadcastTo(shape) | ScatterNd(shape) | SparseToDense(shape) =>
+      size_of(shape)
+    Tile(reps) => size_of(xs[0].shape) * size_of(reps)
+    Pad(paddings, ..) => {
+      let shape = xs[0].shape.mapi((i, n) => n + paddings[i].0 + paddings[i].1)
+      size_of(shape)
+    }
+    OneHot(depth~, ..) => size_of(xs[0].shape) * depth
+    UnsortedSegmentSum(num_segments~) => num_segments
+    ConvBackpropInput(info)
+    | DepthwiseConvBackpropInput(info)
+    | AvgPoolGrad(info) => size_of(info.in_shape)
+    Resize(_, size~, ..)
+    | CropAndResize(_, size~, ..)
+    | Transform(_, size~, ..) => size.0 * size.1
+    _ => 0
+  }
+  size > SMALL
+}
+
+///|
 pub impl Backend for WebGpuBackend with fn run(self, kernel, xs) {
   // Empty tensors would go to the CPU below, together with everything else that they
   // are combined with. Caches of `TransformerDecoder` start and end with these cases.
@@ -289,7 +314,10 @@ pub impl Backend for WebGpuBackend with fn run(self, kernel, xs) {
       all_on_host = false
     }
   }
-  if self.forward_small && all_on_host && total <= SMALL {
+  if self.forward_small &&
+    all_on_host &&
+    total <= SMALL &&
+    !is_large(kernel, xs) {
     return self.run_on_cpu(kernel, xs)
   }
   if supported && self.dispatch(kernel, xs) is Some(result) {
