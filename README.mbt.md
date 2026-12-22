@@ -370,12 +370,13 @@ node tools/webgpu/serve.cjs 8817
 ### The demos
 
 Before and after element-wise operations were fused, matrix products were split and
-widened, random numbers and pictures stayed on the GPU, and free memory was reused better:
+widened, random numbers and pictures stayed on the GPU, free memory was reused better, and
+products were joined with what follows them:
 
 | | before | after |
 | --- | --- | --- |
-| training the automaton through 24 steps | 63 ms, 1039 shaders, 438 MB | 12 ms, 611 shaders, 435 MB |
-| one training step of the GPT with 1.8M weights | 98 ms, 1746 shaders, 1947 MB | 47 ms, 497 shaders, 1072 MB |
+| training the automaton through 24 steps | 63 ms, 1039 shaders, 438 MB | 12 ms, 563 shaders, 435 MB |
+| one training step of the GPT with 1.8M weights | 98 ms, 1746 shaders, 1947 MB | 47 ms, 481 shaders, 1072 MB |
 | 20 steps of the fluid, 256×256 | 44 ms, 8803 shaders, 144 MB | 12 ms, 1583 shaders, 40 MB |
 | one step of the fluid, 1024×1024 | 62 ms, 443 shaders, 2307 MB | 11 ms, 82 shaders, 600 MB |
 | gradients of the fluid through 16 steps, 96×96 | 32 ms, 7549 shaders, 349 MB | 18 ms, 1981 shaders, 134 MB |
