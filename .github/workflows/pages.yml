@@ -22,6 +22,17 @@ jobs:
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- '1.0.0-rc3+4f581611f'
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      # The language model is too large for this repository. The cache makes most builds
+      # independent of Hugging Face. It holds the files as they were published, because the
+      # code here decides what becomes of them.
+      - uses: actions/cache@v6
+        with:
+          path: .repos/distilgpt2
+          key: distilgpt2-${{ hashFiles('tools/gpt2/download.cjs') }}
+      - name: Download the language model
+        run: node tools/gpt2/download.cjs .repos/distilgpt2
+      - name: Convert the language model
+        run: moon run --release --target native tools/gpt2 -- .repos/distilgpt2 examples/llm/model
       - name: Build the website
         run: node tools/pages/build.cjs _site
       - uses: actions/upload-pages-artifact@v5

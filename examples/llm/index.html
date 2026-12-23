@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>A language model that continues your text</title>
+<link rel="stylesheet" href="../demo.css">
+<style>
+  textarea.text { width: 100%; display: block; background: transparent; color: inherit; font: 16px/1.6 system-ui, sans-serif; min-height: 380px; resize: vertical; }
+  label[for="text"] { display: block; margin: 0 0 6px; }
+  #go { min-width: 11em; }
+  .demo + p { margin-top: 24px; }
+</style>
+<nav><a href="../index.html">All demos</a></nav>
+<h1>A language model that continues your text</h1>
+<p>Type how a text begins and let the model go on. It runs on your GPU, and nothing you write
+leaves your computer. The model is small and only continues texts in English: it knows little,
+loses the thread and makes things up.</p>
+<p id="status" class="notice" role="status" hidden></p>
+<div class="demo">
+  <div class="stage">
+    <label for="text" class="dim">Your text. You can change it whenever the model has stopped.</label>
+    <textarea id="text" class="text" spellcheck="false">The old lighthouse keeper climbed the stairs one last time. At the top,</textarea>
+  </div>
+  <div class="side">
+    <div class="controls">
+      <button id="go" disabled>Continue the text</button>
+      <label>Variety <input id="temperature" type="range" min="0" max="1.5" step="0.1" value="0.8"></label>
+    </div>
+    <dl>
+      <dt>State</dt><dd id="state" role="status">Loading the model</dd>
+      <dt>Speed</dt><dd id="rate">–</dd>
+      <dt>Weights</dt><dd id="size">–</dd>
+      <dt>Memory on the GPU</dt><dd id="memory">–</dd>
+    </dl>
+  </div>
+</div>
+<p class="dim">The model is <a href="https://huggingface.co/distilbert/distilgpt2">DistilGPT-2</a> by
+Hugging Face (<a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>), changed by rounding its weights to 4 and 8 bits. It learned from pages of
+the web. What it writes about people and events is invented, and it can be offensive.</p>
+<script src="../webgpu.js"></script>
+<script src="/_build/js/release/build/examples/llm/llm.js"></script>
+</html>

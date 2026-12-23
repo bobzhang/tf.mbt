@@ -3,11 +3,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>tf.mbt: machine learning in MoonBit, on your GPU</title>
-<meta name="description" content="Demos of a MoonBit port of TensorFlow.js. They train and run in the browser with WebGPU.">
+<meta name="description" content="Demos of a MoonBit port of TensorFlow.js. They run in the browser with WebGPU, and most of them learn there, too.">
 <link rel="stylesheet" href="demo.css">
 <h1>Machine learning in MoonBit, on your GPU</h1>
-<p>These demos use tf.mbt, a port of TensorFlow.js to MoonBit. Nothing is trained in advance
-and nothing leaves your computer: every network starts from zero and learns in the page.</p>
+<p>These demos use tf.mbt, a port of TensorFlow.js to MoonBit. Everything runs in the page
+and nothing leaves your computer. Except for the language model, every network starts from zero
+and learns while you watch.</p>
 <p id="status" class="notice" role="status" hidden></p>
 <div class="cards">
   <a class="card" href="fluid/index.html">
@@ -33,6 +34,12 @@ and nothing leaves your computer: every network starts from zero and learns in t
     <h2>Reading handwritten digits</h2>
     <p>A network learns to read digits within seconds, and then guesses the ones that you
     draw.</p>
+  </a>
+  <a class="card" href="llm/index.html">
+    <img src="images/llm.jpg" width="426" height="426" alt="The beginning of a story, and how the model goes on with it">
+    <h2>A language model that continues your text</h2>
+    <p>DistilGPT-2 has 82 million weights and writes about 300 tokens per second. It was trained
+    by others, and is a download of 73 MB.</p>
   </a>
 </div>
 <script src="webgpu.js"></script>

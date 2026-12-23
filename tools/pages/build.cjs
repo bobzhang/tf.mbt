@@ -1,6 +1,8 @@
 // Makes a static website of the demos, for GitHub Pages or any other server:
 //   node tools/pages/build.cjs [directory]
 //
+// Before, examples/llm/model needs the language model, see README.mbt.md.
+//
 // It has the same directories as this repository, and only contains relative links, so it
 // can be served from anywhere, like https://name.github.io/repository/.
 const fs = require('fs');
@@ -9,7 +11,7 @@ const { execFileSync } = require('child_process');
 
 const root = path.resolve(__dirname, '../..');
 const site = path.resolve(process.argv[2] ?? path.join(root, '_build/site'));
-const demos = ['fluid', 'automaton', 'writer', 'digits'];
+const demos = ['fluid', 'automaton', 'writer', 'digits', 'llm'];
 
 const write = (name, content) => {
   const file = path.join(site, name);
@@ -18,6 +20,13 @@ const write = (name, content) => {
 };
 const read = (name) => fs.readFileSync(path.join(root, name));
 const copy = (name) => write(name, read(name));
+
+const model = ['model.json', 'model.weights.bin'].map((name) => `examples/llm/model/${name}`);
+for (const name of model) {
+  if (!fs.existsSync(path.join(root, name))) {
+    throw new Error(`${name} is missing. README.mbt.md tells how to make it.`);
+  }
+}
 
 execFileSync('moon', ['build', '--release', '--target', 'js', ...demos.map((d) => `examples/${d}`)], {
   cwd: root, stdio: 'inherit',
@@ -41,6 +50,10 @@ const list = read('examples/writer/model/writer.mbt').toString().match(/let sour
 const sources = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 if (sources.length === 0) throw new Error('found no sources in examples/writer/model/writer.mbt');
 sources.forEach(copy);
+
+// The language model, whose license asks for a copy of itself
+model.forEach(copy);
+copy('LICENSE');
 
 write('index.html', `<!doctype html>
 <meta charset="utf-8">

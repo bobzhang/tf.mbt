@@ -16,7 +16,7 @@ browsers with WebGPU.
 | `graph` | models converted from TensorFlow | `tfjs-converter` |
 | `data` | datasets, CSV and text files | `tfjs-data` |
 | `browser` | canvas, images, files, webcam, microphone | `tf.browser`, `tfjs-data` |
-| `nlp` | the tokenizer and the network of GPT-2 | `tfjs-layers` (not exported) |
+| `nlp` | the tokenizer and the network of GPT-2, and writing text with it | `tfjs-layers` (not exported) |
 
 ## Tensors and gradients
 
@@ -117,6 +117,27 @@ The files are those of tfjs: `model.json` and binary weights. There are also
 `local_storage`, `indexed_db`, `downloads`, `browser_files` and `memory`. `graph` runs
 models made by the converter of tfjs, including control flow; operations it does not know
 can be passed as `custom_ops`. The converter itself is a Python program and works as it is.
+`Safetensors` reads the weights of models from Hugging Face.
+
+## Language models
+
+`Gpt2Writer` continues texts with a trained GPT-2. It remembers what it computed for
+earlier tokens, so that a new one takes the same small amount of work wherever it is:
+
+```mbt nocheck
+let (weights, tokenizer) = @nlp.gpt2_from_artifacts(@io.http(url).load())
+let writer = @nlp.Gpt2Writer::new(weights)
+let mut next = @tf.tensor(tokenizer.encode("Once upon a time"), dtype=I32)
+for _ in 0..<100 {
+  next = @nlp.choose_token(writer.read(next))
+}
+```
+
+Its weights are a `PackedMatrix` each, with integers of 4 or 8 bits and a scale for every
+32 of them. `mat_mul_packed` multiplies with them as they are, on the CPU and in shaders on
+the GPU. They never take more memory than that. `tools/gpt2` makes such files out of
+published models. `discourage` and `discourage_phrases` keep small models from repeating
+themselves.
 
 ## Backends
 
@@ -166,17 +187,25 @@ These pages need a browser with WebGPU:
   what you draw. The page loads the MNIST database (11 MB) from Google's tutorials for
   TensorFlow.js. `moon run --release --target native examples/digits/generate.mbtx` makes
   simple digits to try it without; see there.
+- `examples/llm`: DistilGPT-2, a small language model that others trained, continues your
+  text. The first two commands below download it (354 MB) from
+  [Hugging Face](https://huggingface.co/distilbert/distilgpt2) and convert it (73 MB). With
+  `random` instead of `.repos/distilgpt2`, the second one makes up a model that writes
+  nonsense, without a download.
 
 ```
-moon build --release --target js examples/fluid examples/automaton examples/writer examples/digits
+node tools/gpt2/download.cjs .repos/distilgpt2
+moon run --release --target native tools/gpt2 -- .repos/distilgpt2 examples/llm/model
+moon build --release --target js examples/fluid examples/automaton examples/writer examples/digits examples/llm
 node tools/webgpu/serve.cjs 8817
 ```
 
 Then open `http://localhost:8817/examples/`.
 
 `node tools/pages/build.cjs` builds the demos and makes a website of them in `_build/site`,
-which any server can host, in any directory. The workflow `.github/workflows/pages.yml`
-publishes it on GitHub Pages after every push to `main`. For this, choose "GitHub Actions"
+which any server can host, in any directory. It needs the converted language model. The
+workflow `.github/workflows/pages.yml` prepares that, too, and publishes the website on GitHub
+Pages after every push to `main`. For this, choose "GitHub Actions"
 as the source under Settings, Pages.
 
 ## Differences in the API
@@ -388,6 +417,29 @@ products were joined with what follows them:
 These are medians, and the most memory that was in use. Writing one letter with the GPT
 takes 2 ms as before: such short jobs mostly consist of waiting for the result. Open the
 pages with `?measure=24`, `?measure=1` or `?measure=256&steps=16` to repeat this.
+
+One token of DistilGPT-2, which has 82 million weights, and the most memory that was in use.
+Before, the network went through the whole text again for each token:
+
+| Tokens before it | before | remembering, 32 bits | remembering, 4 and 8 bits |
+| --- | --- | --- | --- |
+| 128 | 14 ms, 375 MB | 5.4 ms, 579 MB | 4.0 ms, 299 MB |
+| 512 | 29 ms, 472 MB | 5.4 ms, 579 MB | 3.9 ms, 299 MB |
+| 1000 | 65 ms, 731 MB | 5.2 ms, 728 MB | 4.5 ms, 448 MB |
+
+The memory includes reading the text before it at once, which takes 10, 35 and 68 ms. The
+page writes about 300 tokens per second, because it starts with the next token before it
+knows the last one.
+
+What fewer bits do to DistilGPT-2, on 999 tokens of English text. `tools/gpt2` takes 4 bits
+for the layers and 8 for the table of tokens, unless told otherwise:
+
+| Bits of layers and tokens | Weights | Loss | Same likeliest token |
+| --- | --- | --- | --- |
+| 32 and 32 | 328 MB | 2.87 | 100 % |
+| 8 and 8 | 95 MB | 2.88 | 96 % |
+| 4 and 8 | 73 MB | 2.94 | 83 % |
+| 4 and 4 | 54 MB | 3.66 | 55 % |
 
 ## License
 
