@@ -60,10 +60,29 @@ fn floats(x : Value) -> FixedArray[Float]? raise TfError {
 /// The same array as bytes, which is what vector loads and stores take. Both have
 /// the same representation on these targets, but **the length is that of the original
 /// array**: check ranges before making the view.
-fn as_bytes(a : FixedArray[Float]) -> FixedArray[Byte] = "%identity"
+fn as_bytes(a : FixedArray[Float]) -> FixedArray[Byte] {
+  pointer_as_bytes(floats_as_pointer(a))
+}
 
 ///|
-fn f64_as_bytes(a : FixedArray[Double]) -> FixedArray[Byte] = "%identity"
+fn f64_as_bytes(a : FixedArray[Double]) -> FixedArray[Byte] {
+  pointer_as_bytes(doubles_as_pointer(a))
+}
+
+///|
+/// `void*` in C. Going through it makes the conversion legal there: GCC 14 rejects a
+/// `float*` where it expects an `unsigned char*`.
+#external
+priv type Pointer
+
+///|
+fn floats_as_pointer(a : FixedArray[Float]) -> Pointer = "%identity"
+
+///|
+fn doubles_as_pointer(a : FixedArray[Double]) -> Pointer = "%identity"
+
+///|
+fn pointer_as_bytes(a : Pointer) -> FixedArray[Byte] = "%identity"
 
 ///|
 /// Vector loads and stores are not checked. Every kernel verifies the ranges it is
