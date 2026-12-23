@@ -1,0 +1,120 @@
+---
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+---
+
+// Makes a static website of the demos, for GitHub Pages or any other server. Run it in the
+// root of this repository:
+//
+//     moon run --release --target native tools/pages/build.mbtx -- [directory]
+//
+// Before, examples/llm/model needs the language model, see README.mbt.md.
+//
+// The website has the same directories as this repository, and only contains relative links,
+// so it can be served from anywhere, like https://name.github.io/repository/.
+
+///|
+let demos : Array[String] = ["fluid", "automaton", "writer", "digits", "llm"]
+
+///|
+let model : Array[String] = [
+  "examples/llm/model/model.json", "examples/llm/model/model.weights.bin",
+]
+
+///|
+struct Site(String)
+
+///|
+/// The path of a file on the website. Its directory exists afterwards.
+async fn Site::file(self : Site, name : String) -> String {
+  let file = "\{self.0}/\{name}"
+  if file.rev_split_once("/") is Some((directory, _)) {
+    @fs.mkdir(directory, recursive=true, allow_existing=true)
+  }
+  file
+}
+
+///|
+async fn Site::write(self : Site, name : String, text : String) -> Unit {
+  @fs.write_text(self.file(name), text)
+}
+
+///|
+async fn Site::copy(self : Site, name : String, to? : String = name) -> Unit {
+  @fs.write_binary(self.file(to), @fs.read_binary(name))
+}
+
+///|
+/// What the GPT learns from: the strings in the list `sources`.
+async fn sources() -> Array[String] {
+  let path = "examples/writer/model/writer.mbt"
+  guard @fs.read_text(path).split_once("let sources") is Some((_, rest)) &&
+    rest.split_once("= [") is Some((_, rest)) &&
+    rest.split_once("]") is Some((list, _)) else {
+    fail("found no sources in \{path}")
+  }
+  // Every second part is between quotes.
+  let parts = list.split("\"").collect()
+  Array::makei(parts.length() / 2, i => parts[2 * i + 1].to_owned())
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  let site = Site(if args.length() > 1 { args[1] } else { "_build/site" })
+  for name in model {
+    guard @fs.exists(name) else {
+      fail("\{name} is missing. README.mbt.md tells how to make it.")
+    }
+  }
+  @process.run("moon", [
+    "build",
+    "--release",
+    "--target",
+    "js",
+    ..demos.map(demo => "examples/\{demo}"),
+  ])
+  |> ignore
+  for demo in demos {
+    let built = "_build/js/release/build/examples/\{demo}/\{demo}.js"
+    let page = "examples/\{demo}/index.html"
+    let html = @fs.read_text(page)
+    guard html.contains("\"/\{built}\"") else {
+      fail("\{page} does not load /\{built}")
+    }
+    site.write(page, html.replace(old="/\{built}", new="\{demo}.js"))
+    site.copy(built, to="examples/\{demo}/\{demo}.js")
+  }
+  site.copy("examples/index.html")
+  site.copy("examples/demo.css")
+  site.copy("examples/webgpu.js")
+  for image in @fs.readdir("examples/images") {
+    site.copy("examples/images/\{image}")
+  }
+  for source in sources() {
+    site.copy(source)
+  }
+  // The language model, whose license asks for a copy of itself
+  for name in model {
+    site.copy(name)
+  }
+  site.copy("LICENSE")
+  site.write(
+    "index.html",
+    (
+      #|<!doctype html>
+      #|<meta charset="utf-8">
+      #|<title>tf.mbt demos</title>
+      #|<meta http-equiv="refresh" content="0; url=examples/index.html">
+      #|<a href="examples/index.html">Demos of tf.mbt</a>
+      #|
+    ),
+  )
+  // Without this file, a branch on GitHub Pages goes through Jekyll.
+  site.write(".nojekyll", "")
+  println("The website is in \{site.0}")
+}

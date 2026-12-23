@@ -194,19 +194,19 @@ These pages need a browser with WebGPU:
   nonsense, without a download.
 
 ```
-node tools/gpt2/download.cjs .repos/distilgpt2
+moon run --release --target native tools/gpt2/download.mbtx -- .repos/distilgpt2
 moon run --release --target native tools/gpt2 -- .repos/distilgpt2 examples/llm/model
 moon build --release --target js examples/fluid examples/automaton examples/writer examples/digits examples/llm
-node tools/webgpu/serve.cjs 8817
+moon run --release --target native tools/webgpu/serve.mbtx
 ```
 
 Then open `http://localhost:8817/examples/`.
 
-`node tools/pages/build.cjs` builds the demos and makes a website of them in `_build/site`,
-which any server can host, in any directory. It needs the converted language model. The
-workflow `.github/workflows/pages.yml` prepares that, too, and publishes the website on GitHub
-Pages after every push to `main`. For this, choose "GitHub Actions"
-as the source under Settings, Pages.
+`moon run --release --target native tools/pages/build.mbtx` makes a website of the demos in
+`_build/site`, which any server can host, in any directory. It needs the converted language
+model. The workflow `.github/workflows/pages.yml` prepares that, too, and publishes the website
+on GitHub Pages after every push to `main`. For this, choose "GitHub Actions" as the source
+under Settings, Pages.
 
 ## Differences in the API
 
@@ -308,7 +308,7 @@ pages try storage and devices:
 ```
 moon test --target js
 moon build --release --target js tools/webgpu/storage tools/webgpu/devices examples/gpu
-node tools/webgpu/serve.cjs 8817
+moon run --release --target native tools/webgpu/serve.mbtx
 ```
 
 - `http://localhost:8817/`: the tests with WebGPU, `?filter=name` or `?package=layers`
@@ -397,7 +397,7 @@ cd .repos/mobilenet_v2_1.0_224
 curl --remote-name-all "https://storage.googleapis.com/tfjs-models/savedmodel/mobilenet_v2_1.0_224/{model.json,group1-shard[1-4]of4}"
 cd ../..
 node tools/compare/build.cjs
-node tools/webgpu/serve.cjs 8817
+moon run --release --target native tools/webgpu/serve.mbtx
 ```
 
 ### The demos

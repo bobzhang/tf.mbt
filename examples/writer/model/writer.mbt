@@ -2,7 +2,7 @@
 // one character at a time, with nothing to start from.
 
 ///|
-/// Files to learn from. tools/pages/build.cjs and tools/compare/tfjs.js read this list as
+/// Files to learn from. tools/pages/build.mbtx and tools/compare/tfjs.js read this list as
 /// well.
 pub let sources : Array[String] = [
   "ops_basic.mbt", "ops_array.mbt", "ops_nn.mbt", "ops_reduction.mbt", "ops_linalg.mbt",

@@ -1,0 +1,83 @@
+---
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/encoding/percent",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}
+---
+
+// Serves the directory it runs in on localhost, for the demos and for running the WebGPU
+// tests in a browser. In the root of this repository:
+//
+//     moon run --release --target native tools/webgpu/serve.mbtx -- [port]
+
+///|
+fn content_type(path : String) -> String {
+  match path.rev_after(".") {
+    Some("html") => "text/html"
+    Some("css") => "text/css"
+    Some("js" | "mjs") => "text/javascript"
+    Some("jpg") => "image/jpeg"
+    Some("json") => "application/json"
+    Some("wasm") => "application/wasm"
+    _ => "application/octet-stream"
+  }
+}
+
+///|
+/// The file for a request, if there is one inside of this directory.
+async fn find(target : String) -> String? {
+  let path = match target.split_once("?") {
+    Some((path, _)) => path.to_owned()
+    None => target
+  }
+  let path = @percent.decode(path) catch { _ => return None }
+  guard path.has_prefix("/") && !path.contains_char('\u{0}') else { return None }
+  guard path.split("/").all(part => part != "..") else { return None }
+  let file = if path == "/" {
+    "tools/webgpu/index.html"
+  } else if path.has_suffix("/") {
+    ".\{path}index.html"
+  } else {
+    ".\{path}"
+  }
+  if @fs.exists(file) && @fs.kind(file) is Regular {
+    Some(file)
+  } else {
+    None
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  let port = if args.length() > 1 { @string.parse_int(args[1]) } else { 8817 }
+  let server = @http.Server(@socket.Addr::parse("127.0.0.1:\{port}"))
+  // Unlike `println`, this does not wait for more output.
+  @stdio.stdout.write(@utf8.encode("http://localhost:\{port}/\n"))
+  server.run_forever(allow_failure=true, (request, connection) => {
+    guard find(request.path) is Some(path) else {
+      connection.send_response(404, "Not Found")
+      if !(request.meth is Head) {
+        connection.write(b"Not found")
+      }
+      return
+    }
+    let file = @fs.open(path, mode=ReadOnly)
+    defer file.close()
+    connection.send_response(200, "OK", extra_headers={
+      "content-type": content_type(path),
+      "content-length": "\{file.size()}",
+      "cache-control": "no-store",
+    })
+    if !(request.meth is Head) {
+      connection.write_reader(file)
+    }
+  })
+}

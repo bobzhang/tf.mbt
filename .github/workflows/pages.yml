@@ -28,13 +28,13 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .repos/distilgpt2
-          key: distilgpt2-${{ hashFiles('tools/gpt2/download.cjs') }}
+          key: distilgpt2-${{ hashFiles('tools/gpt2/download.mbtx') }}
       - name: Download the language model
-        run: node tools/gpt2/download.cjs .repos/distilgpt2
+        run: moon run --release --target native tools/gpt2/download.mbtx -- .repos/distilgpt2
       - name: Convert the language model
         run: moon run --release --target native tools/gpt2 -- .repos/distilgpt2 examples/llm/model
       - name: Build the website
-        run: node tools/pages/build.cjs _site
+        run: moon run --release --target native tools/pages/build.mbtx -- _site
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

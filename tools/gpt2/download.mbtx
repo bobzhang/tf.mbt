@@ -1,0 +1,105 @@
+---
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/crypto/sha256",
+  "moonbitlang/core/encoding/hex",
+  "moonbitlang/core/env",
+  "moonbitlang/core/net/url",
+}
+---
+
+// Downloads DistilGPT-2 (354 MB) from Hugging Face, for tools/gpt2 to convert:
+//
+//     moon run --release --target native tools/gpt2/download.mbtx -- directory
+//
+// This is always the same version of the model, and every file has to have the expected
+// content. Files that are there already are not downloaded again.
+
+///|
+const FROM : String = "https://huggingface.co/distilbert/distilgpt2/resolve/2290a62682d06624634c1f46a6ad5be0f47f38aa"
+
+///|
+/// With their SHA-256
+let files : Array[(String, String)] = [
+  ("config.json", "4ec5947c1d59fee6212cdf3b0ec1a53eac02092554c5ff0a733488cbd2c64f3a"),
+  ("vocab.json", "196139668be63f3b5d6574427317ae82f612a97c5d1cdaf36ed2256dbf636783"),
+  ("merges.txt", "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5"),
+  ("model.safetensors", "e1ff18884359fe8beb795a5f414feb85a6ce3d929ad019c0d958c039d2b94a1b"),
+]
+
+///|
+/// Reads a file and returns its SHA-256.
+async fn sha256(path : String) -> String {
+  let file = @fs.open(path, mode=ReadOnly)
+  defer file.close()
+  let hash = @sha256.Sha256()
+  while file.read() is Some(part) {
+    hash.update(part)
+  }
+  @hex.encode(hash.finish())
+}
+
+///|
+/// Starts a download, wherever the server says that the file is now.
+async fn open(url : String) -> @http.ClientConnection {
+  for url = url, redirects = 0; redirects < 5; {
+    let (response, connection) = @http.get_stream(url)
+    if response.code == 200 {
+      return connection
+    }
+    connection.close()
+    guard response.code is (300..<400) &&
+      response.headers.get("location") is Some(location) else {
+      fail("status code \{response.code}")
+    }
+    let next = @url.parse(url).resolve_reference(@url.parse(location))
+    continue next.to_string(), redirects + 1
+  } nobreak {
+    fail("too many redirects")
+  }
+}
+
+///|
+async fn download(from : String, to : String, expected : String) -> Unit {
+  // A download that breaks off must not leave a file that looks complete.
+  let part = "\{to}.part"
+  {
+    let connection = open(from)
+    defer connection.close()
+    let file = @fs.create(part, allow_existing=true)
+    defer file.close()
+    file.write_reader(connection)
+  }
+  let found = sha256(part)
+  guard found == expected else {
+    fail("the SHA-256 is \{found} instead of \{expected}")
+  }
+  @fs.rename(part, to, replace=true)
+}
+
+///|
+async fn main {
+  guard @env.args() is [_, directory] else {
+    fail("usage: tools/gpt2/download.mbtx directory")
+  }
+  @fs.mkdir(directory, recursive=true, allow_existing=true)
+  for file in files {
+    let (name, expected) = file
+    let to = "\{directory}/\{name}"
+    if @fs.exists(to) && sha256(to) == expected {
+      println("\{name} is there already")
+      continue
+    }
+    // Every error is worth another attempt.
+    let report = (error : Error) => {
+      println("\{name}: \{error}")
+      false
+    }
+    @async.retry(FixedDelay(5000), max_retry=2, fatal_error=report, () => {
+      download("\{FROM}/\{name}", to, expected)
+    })
+    println("\{name} downloaded")
+  }
+}
