@@ -248,6 +248,27 @@ extern "js" fn js_floats(
   #|(bytes, from, n) => new Float32Array(bytes.slice(from, from + 4 * n).buffer)
 
 ///|
+#cfg(not(target="js"))
+fn ints(bytes : BytesView, n : Int32) -> FixedArray[Int32] {
+  FixedArray::makei(n, i => u32(bytes, 4 * i).reinterpret_as_int())
+}
+
+///|
+#cfg(target="js")
+fn ints(bytes : BytesView, n : Int32) -> FixedArray[Int32] {
+  js_ints(bytes.data(), bytes.start_offset(), n)
+}
+
+///|
+#cfg(target="js")
+extern "js" fn js_ints(
+  bytes : Bytes,
+  from : Int32,
+  n : Int32,
+) -> FixedArray[Int32] =
+  #|(bytes, from, n) => new Int32Array(bytes.slice(from, from + 4 * n).buffer)
+
+///|
 /// The value of a number with 5 bits for the exponent and 10 for the fraction.
 fn half_to_float(bits : Int32) -> Double {
   let sign = if (bits & 0x8000) != 0 { -1.0 } else { 1.0 }
@@ -326,8 +347,7 @@ fn WeightSpec::decode(
     (Some(f), I32) => I32(FixedArray::makei(n, i => round(f(i))))
     (Some(f), _) => F32(FixedArray::makei(n, i => Float::from_double(f(i))))
     (None, F32) => F32(floats(data, n))
-    (None, I32) =>
-      I32(FixedArray::makei(n, i => u32(data, 4 * i).reinterpret_as_int()))
+    (None, I32) => I32(ints(data, n))
     (None, Bool) => Bool(FixedArray::makei(n, i => data[i]))
     (None, Complex64) =>
       Complex64(

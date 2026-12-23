@@ -321,6 +321,22 @@ fn WebGpuBackend::zeros(
 }
 
 ///|
+/// The elements of `x`, repeated to get the given shape, in memory of their own.
+fn WebGpuBackend::duplicate(
+  self : WebGpuBackend,
+  x : Value,
+  shape : Array[Int32],
+) -> Value raise TfError {
+  let entry = self.entry(x.data)
+  self.realize(entry) |> ignore
+  let view = {
+    ..View::whole(shape),
+    strides: @kernel.broadcast_strides(x.shape, shape),
+  }
+  self.plan(x.dtype, shape, Look, [{ entry, view: Some(view), }])
+}
+
+///|
 /// Writes (or adds) `updates` into a copy of `into`, or into zeros.
 fn WebGpuBackend::scatter(
   self : WebGpuBackend,
@@ -336,7 +352,7 @@ fn WebGpuBackend::scatter(
   }
   guard size_of(shape) > 0 && updates.dtype is (F32 | I32) else { return None }
   let result = match into {
-    Some(v) => self.broadcast(v, shape)
+    Some(v) => self.duplicate(v, shape)
     None => self.zeros(updates.dtype, shape)
   }
   let rows = size_of(indices.shape) / depth

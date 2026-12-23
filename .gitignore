@@ -5,3 +5,4 @@ target/
 .moonagent/
 .repos/
 node_modules/
+examples/llm/model/

@@ -88,6 +88,11 @@ pub(all) enum Quantization {
   Float16
 }
 
+type Safetensors
+pub fn Safetensors::names(Self) -> Array[String]
+pub fn Safetensors::new(BytesView) -> Self raise @kernel.TfError
+pub fn Safetensors::tensor(Self, String) -> @tf.Tensor raise @kernel.TfError
+
 pub(all) struct WeightSpec {
   name : String
   shape : Array[Int32]

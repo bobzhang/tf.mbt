@@ -168,6 +168,17 @@ fn View::merged(self : View) -> View {
 }
 
 ///|
+/// Whether the view shows all of the `length` elements in their order.
+fn View::is_everything(self : View, length : Int32) -> Bool {
+  match self.merged() {
+    { shape: [], offset: 0, bounds: [], .. } => length == 1
+    { shape: [n], strides: [1], offset: 0, bounds: [(0, m)], .. } =>
+      n == length && m == n
+    _ => false
+  }
+}
+
+///|
 /// The view of `x`, and the data it is about. Views of views are views of the original.
 fn WebGpuBackend::view_of(
   self : WebGpuBackend,
@@ -183,7 +194,8 @@ fn WebGpuBackend::view_of(
 }
 
 ///|
-/// A tensor that shows data of another one.
+/// A tensor that shows data of another one. It can be the same data, so nothing may be written
+/// to it, see `duplicate`.
 fn WebGpuBackend::look(
   self : WebGpuBackend,
   dtype : DType,
@@ -191,6 +203,11 @@ fn WebGpuBackend::look(
   from : Entry,
   view : View,
 ) -> Value raise TfError {
+  if view.is_everything(from.length) {
+    // For example a transposition that only moves dimensions of size 1
+    from.owners += 1
+    return { dtype, shape, data: self.add(from), }
+  }
   // Plans are only for positions that stay the same.
   if from.plan is Some(_) {
     self.realize(from) |> ignore

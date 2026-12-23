@@ -158,6 +158,11 @@ pub(all) enum Kernel {
   Bincount(size~ : Int32, binary_output~ : Bool)
   // Linear algebra, on `[batch, rows, cols]` tensors
   MatMul(transpose_a~ : Bool, transpose_b~ : Bool)
+  /// `(x, words, scales)`, with `x` of shape `[batch, n, columns]`. Multiplies `x` with the
+  /// transposed matrix, without expanding it first.
+  PackedMatMul(Packing)
+  /// `(words, scales, indices)`: rows of the matrix
+  PackedGather(Packing)
   // Neural networks
   /// `(x, filter)`
   Conv(ConvInfo)
@@ -311,6 +316,10 @@ pub(open) trait Backend {
   /// Says that the data will be used for long, like the value of a variable. Backends
   /// that delay computations can take this into account.
   fn settle(Self, Data) -> Unit = _
+  /// Replaces a part of a tensor, from the position `begin` on, in its own memory. Returns
+  /// `false` without doing anything if something else may still need the old elements, or if
+  /// the backend can not do this. Nobody but the caller may refer to the data.
+  fn overwrite(Self, Value, begin~ : Array[Int32], Value) -> Bool raise TfError = _
   /// Copies data back to the host. The result must not be written to.
   fn download(Self, Data) -> Buffer raise TfError = _
   /// Like `download`, without blocking the thread while a device is busy.
@@ -341,6 +350,12 @@ impl Backend with fn random(_, _, _, seed~) {
 ///|
 impl Backend with fn settle(_, _) {
 
+}
+
+///|
+impl Backend with fn overwrite(_, _, begin~, _) {
+  let _ = begin
+  false
 }
 
 ///|

@@ -204,6 +204,21 @@ pub fn Optimizer::set_learning_rate(Self, Double) -> Unit
 pub fn Optimizer::set_state(Self, Array[Variable], Array[Tensor]) -> Unit raise @kernel.TfError
 pub fn Optimizer::state(Self, Array[(String, Variable)]) -> Array[(String, Tensor)] raise @kernel.TfError
 
+pub struct PackedMatrix {
+  rows : Int32
+  columns : Int32
+  bits : Int32
+  group : Int32
+  // private fields
+}
+pub fn PackedMatrix::byte_size(Self) -> Int32
+pub fn PackedMatrix::dispose(Self) -> Unit
+pub fn PackedMatrix::from_parts(Tensor, Tensor, columns~ : Int32, bits~ : Int32, group~ : Int32) -> Self raise @kernel.TfError
+pub fn PackedMatrix::gather(Self, Tensor) -> Tensor raise @kernel.TfError
+pub fn PackedMatrix::new(Tensor, bits? : Int32, group? : Int32) -> Self raise @kernel.TfError
+pub fn PackedMatrix::parts(Self) -> (Tensor, Tensor)
+pub fn PackedMatrix::unpack(Self) -> Tensor raise @kernel.TfError
+
 pub(all) struct Ragged {
   splits : Array[Tensor]
   values : Tensor
@@ -324,6 +339,7 @@ pub fn Tensor::logical_not(Self) -> Self raise @kernel.TfError
 pub fn Tensor::logical_or(Self, Self) -> Self raise @kernel.TfError
 pub fn Tensor::logical_xor(Self, Self) -> Self raise @kernel.TfError
 pub fn Tensor::mat_mul(Self, Self, transpose_a? : Bool, transpose_b? : Bool) -> Self raise @kernel.TfError
+pub fn Tensor::mat_mul_packed(Self, PackedMatrix) -> Self raise @kernel.TfError
 pub fn Tensor::max(Self, axis? : Array[Int32], keep_dims? : Bool) -> Self raise @kernel.TfError
 pub fn Tensor::max_pool(Self, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, dilations? : Array[Int32], format? : @kernel.DataFormat, rounding? : @kernel.Rounding) -> Self raise @kernel.TfError
 pub fn Tensor::max_pool3d(Self, Array[Int32], strides? : Array[Int32], pad? : @kernel.Pad, format? : @kernel.DataFormat, rounding? : @kernel.Rounding) -> Self raise @kernel.TfError
@@ -428,6 +444,7 @@ pub fn Variable::dtype(Self) -> @kernel.DType
 pub fn Variable::set_trainable(Self, Bool) -> Unit
 pub fn Variable::shape(Self) -> Array[Int32]
 pub fn Variable::value(Self) -> Tensor
+pub fn Variable::write(Self, Array[Int32], Tensor) -> Unit raise @kernel.TfError
 pub impl Operand for Variable
 pub impl TensorContainer for Variable
 

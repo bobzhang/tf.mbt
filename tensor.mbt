@@ -406,6 +406,7 @@ pub fn variable(
   }
   initial.check_alive()
   let v = { name, trainable, current: untracked_copy(initial), }
+  v.settle()
   engine.variables[name] = v
   v
 }
@@ -452,9 +453,67 @@ pub fn Variable::assign(self : Variable, value : Tensor) -> Unit raise TfError {
   let next = untracked_copy(value)
   self.current.dispose()
   self.current = next
-  if engine.backends.get(next.store.backend) is Some((backend, _)) {
-    backend.settle(next.store.data)
+  self.settle()
+}
+
+///|
+/// Tells the backend that the value will be there for a while.
+fn Variable::settle(self : Variable) -> Unit {
+  let { store, .. } = self.current
+  if engine.backends.get(store.backend) is Some((backend, _)) {
+    backend.settle(store.data)
   }
+}
+
+///|
+/// Replaces the part of the value that starts at the position `begin` and has the shape of
+/// `part`. Like `assign`, this ends the validity of the former `value()`. Backends that can
+/// do so change their memory instead of making a new tensor, so that a small part of a large
+/// variable is cheap to change.
+pub fn Variable::write(
+  self : Variable,
+  begin : Array[Int32],
+  part : Tensor,
+) -> Unit raise TfError {
+  let shape = self.current.shape
+  guard part.dtype == self.current.dtype else {
+    raise InvalidArgument(
+      "dtype of the part (\{part.dtype.name()}) and the variable (\{self.current.dtype.name()}) must match",
+    )
+  }
+  guard begin.length() == shape.length() &&
+    part.rank() == shape.length() &&
+    begin
+    .mapi((d, b) => {
+      b >= 0 && part.shape[d] <= shape[d] && b <= shape[d] - part.shape[d]
+    })
+    .all(ok => ok) else {
+    raise ShapeMismatch(
+      "a part of shape \{show_shape(part.shape)} at \{show_shape(begin)} is not inside of \{show_shape(shape)}",
+    )
+  }
+  if part.size() == 0 {
+    return
+  }
+  let old = self.current.value()
+  let part_value = part.value()
+  if self.current.store.refs == 1 &&
+    find_backend(engine.backend).overwrite(old, begin~, part_value) {
+    // The old handle ends here as well, whatever the backend does.
+    let next = untracked_copy(self.current)
+    self.current.dispose()
+    self.current = next
+    return
+  }
+  let next = tidy(() => {
+    no_grad(() => {
+      let paddings = begin.mapi((d, b) => (b, shape[d] - b - part.shape[d]))
+      let inside = ones(part.shape, dtype=Bool).pad(paddings)
+      inside.where_(part.pad(paddings), self.current)
+    })
+  })
+  self.assign(next)
+  next.dispose()
 }
 
 ///|

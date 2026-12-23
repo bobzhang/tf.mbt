@@ -3,12 +3,21 @@ package "bobzhang/tf/nlp"
 
 import {
   "bobzhang/tf",
+  "bobzhang/tf/io",
   "bobzhang/tf/kernel",
   "bobzhang/tf/layers",
 }
 
 // Values
+pub fn choose_token(@tf.Tensor, temperature? : Double, min_p? : Double, seed? : Int32) -> @tf.Tensor raise @kernel.TfError
+
+pub fn discourage(@tf.Tensor, @tf.Tensor, penalty? : Double) -> @tf.Tensor raise @kernel.TfError
+
+pub fn discourage_phrases(@tf.Tensor, @tf.Tensor, length? : Int32, penalty? : Double) -> @tf.Tensor raise @kernel.TfError
+
 pub fn gpt2_backbone(vocabulary_size~ : Int32, num_layers~ : Int32, num_heads~ : Int32, hidden_dim~ : Int32, intermediate_dim~ : Int32, dropout? : Double, max_sequence_length? : Int32) -> @layers.Model raise @kernel.TfError
+
+pub fn gpt2_from_artifacts(@io.ModelArtifacts) -> (Gpt2Weights, BytePairTokenizer) raise @kernel.TfError
 
 pub fn gpt2_tokenizer(Map[String, Int32], Array[String]) -> BytePairTokenizer raise @kernel.TfError
 
@@ -37,6 +46,38 @@ pub struct Gpt2Preprocessor {
 }
 pub fn Gpt2Preprocessor::call(Self, Array[String], sequence_length? : Int32) -> (@tf.Tensor, @tf.Tensor) raise @kernel.TfError
 pub fn Gpt2Preprocessor::new(BytePairTokenizer, sequence_length? : Int32, add_start_token? : Bool, add_end_token? : Bool) -> Self raise @kernel.TfError
+
+type Gpt2Weights
+pub fn Gpt2Weights::byte_size(Self) -> Int32
+pub fn Gpt2Weights::dispose(Self) -> Unit
+pub fn Gpt2Weights::from_backbone(@layers.Model, precision? : Precision) -> Self raise @kernel.TfError
+pub fn Gpt2Weights::max_length(Self) -> Int32
+pub fn Gpt2Weights::new((String) -> @tf.Tensor raise @kernel.TfError, num_layers~ : Int32, num_heads~ : Int32, precision? : Precision) -> Self raise @kernel.TfError
+pub fn Gpt2Weights::size(Self) -> Int32
+pub fn Gpt2Weights::to_artifacts(Self, BytePairTokenizer) -> @io.ModelArtifacts raise @kernel.TfError
+pub fn Gpt2Weights::vocabulary_size(Self) -> Int32
+
+pub struct Gpt2Writer {
+  weights : Gpt2Weights
+  capacity : Int32
+  mut length : Int32
+  // private fields
+}
+pub fn Gpt2Writer::dispose(Self) -> Unit
+pub fn Gpt2Writer::new(Gpt2Weights, capacity? : Int32) -> Self raise @kernel.TfError
+pub fn Gpt2Writer::read(Self, @tf.Tensor) -> @tf.Tensor raise @kernel.TfError
+pub fn Gpt2Writer::rewind(Self, Int32) -> Unit raise @kernel.TfError
+
+pub(all) enum Matrix {
+  Floats(@tf.Variable)
+  Packed(@tf.PackedMatrix)
+}
+
+pub(all) struct Precision {
+  bits : Int32
+  token_bits : Int32
+  group : Int32
+}
 
 // Type aliases
 

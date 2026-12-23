@@ -212,6 +212,8 @@ pub(all) enum Kernel {
   SearchSorted(right~ : Bool)
   Bincount(size~ : Int32, binary_output~ : Bool)
   MatMul(transpose_a~ : Bool, transpose_b~ : Bool)
+  PackedMatMul(Packing)
+  PackedGather(Packing)
   Conv(ConvInfo)
   ConvBackpropInput(ConvInfo)
   ConvBackpropFilter(ConvInfo)
@@ -252,6 +254,18 @@ pub(all) enum Kernel {
   RaggedGather
   RaggedToDense(Array[Partition])
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Packing {
+  bits : Int32
+  group : Int32
+  columns : Int32
+}
+pub fn Packing::check(Self) -> Unit raise TfError
+pub fn Packing::groups(Self) -> Int32
+pub fn Packing::pack(Self, FixedArray[Float]) -> (FixedArray[Int32], FixedArray[Float]) raise TfError
+pub fn Packing::per_word(Self) -> Int32
+pub fn Packing::words(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Pad {
@@ -346,6 +360,7 @@ pub(open) trait Backend {
   fn fill(Self, DType, Int32, Double) -> Data = _
   fn random(Self, Distribution, Int32, seed~ : Int32) -> Data? = _
   fn settle(Self, Data) -> Unit = _
+  fn overwrite(Self, Value, begin~ : Array[Int32], Value) -> Bool raise TfError = _
   fn download(Self, Data) -> Buffer raise TfError = _
   async fn read(Self, Data) -> Buffer = _
   async fn draw(Self, Value, Canvas, alpha~ : Double) -> Bool = _

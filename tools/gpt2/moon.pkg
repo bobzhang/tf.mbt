@@ -1,0 +1,14 @@
+import {
+  "bobzhang/tf",
+  "bobzhang/tf/io",
+  "bobzhang/tf/nlp",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")

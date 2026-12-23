@@ -460,3 +460,95 @@ test "random numbers at the same position" {
   assert_true(low.data().iter().all(v => (v - 200).abs() < 75))
   assert_true(ups.data().iter().all(v => (v - 200).abs() < 50))
 }
+
+///|
+test "positions of extremes in long tensors" {
+  let random = @kernel.Alea::new("extremes")
+  let nan = 0.0 / 0.0
+  for shape in [[3, 700], [700, 3], [2, 257, 2], [1, 256], [1, 70000]] {
+    let size = shape.fold(init=1, (a, n) => a * n)
+    // With so few different numbers, the first of many equal ones has to win.
+    let values = Array::makei(size, i => {
+      let n = (random.next() * 40).floor()
+      if n == 7 || (i < 2 && shape[0] < 3) {
+        nan
+      } else {
+        n
+      }
+    })
+    let axis = if shape[0] == 700 { 0 } else { 1 }
+    let m = shape[axis]
+    let inner = shape[axis + 1:].fold(init=1, (a, n) => a * n)
+    let expected = (better : (Double, Double) -> Bool) => {
+      Array::makei(size / m, i => {
+        let base = i / inner * inner * m + i % inner
+        let mut best = 0
+        for k in 1..<m {
+          if better(values[base + k * inner], values[base + best * inner]) {
+            best = k
+          }
+        }
+        best
+      })
+    }
+    let x = @tf.tensor(values, shape~)
+    assert_eq(x.arg_max(axis~).ints(), expected((a, b) => a > b))
+    assert_eq(x.arg_min(axis~).ints(), expected((a, b) => a < b))
+    // Computed on the way, and as integers without NaN
+    let y = @tf.tensor(
+      values.map(v => if v.is_nan() { 0.0 } else { v }),
+      shape~,
+    )
+    let highest = y.data()
+    for i, k in y.mul(2.0).cast(I32).arg_max(axis~).ints() {
+      let base = i / inner * inner * m + i % inner
+      for j in 0..<m {
+        let (best, other) = (
+          highest[base + k * inner],
+          highest[base + j * inner],
+        )
+        assert_true(best > other || (best == other && k <= j))
+      }
+    }
+  }
+}
+
+///|
+test "views that show everything" {
+  let x = @tf.tidy(() => u([3, 1, 4], 1).add(1.0))
+  let expected = x.data()
+  let views = @tf.tidy(() => {
+    [
+      x.transpose(perm=[1, 0, 2]),
+      x.transpose(perm=[0, 2, 1]),
+      x.slice([0, 0, 0], [3, 1, 4]),
+      x.reverse(axis=[1]),
+    ]
+  })
+  let sums = views.map(v => v.add(v))
+  x.dispose()
+  views[0].dispose()
+  for i, v in views {
+    if i > 0 {
+      assert_eq(v.data(), expected)
+    }
+    assert_eq(sums[i].data(), expected.map(e => 2.0 * e))
+  }
+  assert_eq(views[1].shape, [3, 4, 1])
+}
+
+///|
+test "scattering into a tensor leaves it alone" {
+  let x = @tf.tidy(() => u([4, 3], 1).add(1.0))
+  let before = @tf.tidy(() => x.add(0.0)).data()
+  let y = x.tensor_scatter_update(
+    @tf.tensor([2, 0], shape=[2, 1], dtype=I32),
+    @tf.fill([2, 3], 7),
+  )
+  let expected = before.copy()
+  for i in [0, 1, 2, 6, 7, 8] {
+    expected[i] = 7
+  }
+  assert_eq(y.data(), expected)
+  assert_eq(x.data(), before)
+}

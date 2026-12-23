@@ -19,7 +19,7 @@ using @kernel {
 
 ///|
 /// The elements of a tensor on the host, on the GPU, or both, or a plan how to compute
-/// them. They never change, so copies stay valid.
+/// them. Only `overwrite` changes them, so copies stay valid otherwise.
 priv struct Entry {
   dtype : DType
   length : Int32
@@ -30,6 +30,8 @@ priv struct Entry {
   mut owners : Int32
   /// Will be needed for a long time, see `settle`.
   mut lasting : Bool
+  /// How often the elements were changed
+  mut changes : Int32
   /// Was computed as a part of something else already.
   mut fused : Bool
   /// At most this many steps are in the plan, including those of its operands.
@@ -54,6 +56,7 @@ fn Entry::new(
     plan: None,
     owners: 1,
     lasting: false,
+    changes: 0,
     fused: false,
     steps: 1,
     visited: 0,
@@ -196,8 +199,11 @@ pub impl Backend for WebGpuBackend with fn read(self, data) {
     Some(host) => host
     None => {
       let buffer = self.realize(entry)
+      let { changes, .. } = entry
       let host = self.gpu.read(buffer, entry.dtype, entry.length)
-      entry.host = Some(host)
+      if entry.changes == changes {
+        entry.host = Some(host)
+      }
       host
     }
   }
@@ -398,6 +404,10 @@ fn WebGpuBackend::dispatch(
     SearchSorted(right~) => one(self.search_sorted(xs[0], xs[1], right))
     MatMul(transpose_a~, transpose_b~) =>
       self.mat_mul(xs[0], xs[1], transpose_a, transpose_b).map(v => [v])
+    PackedMatMul(packing) =>
+      self.packed_mat_mul(xs[0], xs[1], xs[2], packing).map(v => [v])
+    PackedGather(packing) =>
+      self.packed_gather(xs[0], xs[1], xs[2], packing).map(v => [v])
     Conv(info) => self.conv(xs[0], xs[1], info).map(v => [v])
     ConvBackpropInput(info) =>
       self.conv_backprop_input(xs[0], xs[1], info).map(v => [v])

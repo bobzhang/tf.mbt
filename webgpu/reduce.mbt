@@ -155,6 +155,8 @@ fn WebGpuBackend::reduce(
 }
 
 ///|
+/// Like sums, this takes several passes for long dimensions: each finds the best positions
+/// among those that the one before has found.
 fn WebGpuBackend::arg_reduce(
   self : WebGpuBackend,
   x : Value,
@@ -163,30 +165,62 @@ fn WebGpuBackend::arg_reduce(
 ) -> Value raise TfError {
   let shape = @kernel.reduced_shape(x.shape, [axis], false)
   let compare = if max { ">" } else { "<" }
-  let j = job("arg_reduce\{compare}", [("x", x)], [
-    ("m", Int(x.shape[axis])),
-    ("inner", Int(size_of(x.shape[axis + 1:].to_owned()))),
-  ])
-  self.each(j, I32, shape, () => {
-    // Nothing is larger than NaN, which therefore only wins in the first place.
-    let ordered = if x.dtype == F32 {
-      "!is_nan(best_value) && !is_nan(v) && "
-    } else {
-      ""
+  let size = x.shape[axis]
+  let inner = size_of(x.shape[axis + 1:].to_owned())
+  let outer = size_of(x.shape[:axis].to_owned())
+  let mut found : Value? = None
+  let mut m = size
+  while found is None || m > 1 {
+    let chunks = (m + REDUCE_STEP - 1) / REDUCE_STEP
+    let inputs = [("x", x)]
+    if found is Some(ids) {
+      inputs.push(("ids", ids))
     }
-    (
-      $|fn element(i: i32) {
-      $|  let base = (i / u.inner) * u.inner * u.m + i % u.inner;
-      $|  var best = 0;
-      $|  var best_value = x[base];
-      $|  for (var k = 1; k < u.m; k++) {
-      $|    let v = x[base + k * u.inner];
-      $|    if (\{ordered}v \{compare} best_value) { best = k; best_value = v; }
-      $|  }
-      $|  r[i] = best;
-      $|}
-    )
-  })
+    let name = if found is None { "arg_reduce" } else { "arg_reduce.again" }
+    let j = job("\{name}\{compare}", inputs, [
+      ("size", Int(size)),
+      ("m", Int(m)),
+      ("chunks", Int(chunks)),
+      ("inner", Int(inner)),
+    ])
+    let next = self.each(j, I32, [outer, chunks, inner], () => {
+      let place = if found is None {
+        "k"
+      } else {
+        "ids[(o * u.m + k) * u.inner + n]"
+      }
+      // Nothing is larger than NaN, which therefore only wins in the first place.
+      let better = if x.dtype == F32 {
+        "!is_nan(v) && (v \{compare} best_value || (is_nan(best_value) && best != 0))"
+      } else {
+        "v \{compare} best_value"
+      }
+      (
+        $|fn element(i: i32) {
+        $|  let n = i % u.inner;
+        $|  let chunk = i / u.inner % u.chunks;
+        $|  let o = i / u.inner / u.chunks;
+        $|  let base = o * u.size * u.inner + n;
+        $|  var k = chunk * \{REDUCE_STEP};
+        $|  let end = min(k + \{REDUCE_STEP}, u.m);
+        $|  var best = \{place};
+        $|  var best_value = x[base + best * u.inner];
+        $|  for (k++; k < end; k++) {
+        $|    let at = \{place};
+        $|    let v = x[base + at * u.inner];
+        $|    if (\{better}) { best = at; best_value = v; }
+        $|  }
+        $|  r[i] = best;
+        $|}
+      )
+    })
+    if found is Some(ids) {
+      self.drop(ids)
+    }
+    found = Some(next)
+    m = chunks
+  }
+  { ..found.unwrap(), shape, }
 }
 
 ///|

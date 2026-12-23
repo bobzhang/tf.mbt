@@ -1,12 +1,19 @@
 import {
   "bobzhang/tf",
+  "bobzhang/tf/io",
+  "bobzhang/tf/kernel",
   "bobzhang/tf/layers",
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/math",
 }
 
 #cfg(target="js")
 import {
   "bobzhang/tf/webgpu",
+} for "test"
+
+import {
+  "moonbitlang/core/json",
 } for "test"
 
 options(

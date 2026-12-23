@@ -64,6 +64,8 @@ pub impl Backend for CpuBackend with fn run(_, kernel, xs) {
       one(bincount(xs[0], xs[1], size, binary_output))
     MatMul(transpose_a~, transpose_b~) =>
       one(mat_mul(xs[0], xs[1], transpose_a, transpose_b))
+    PackedMatMul(packing) => one(packed_mat_mul(xs[0], xs[1], xs[2], packing))
+    PackedGather(packing) => one(packed_gather(xs[0], xs[1], xs[2], packing))
     Conv(info) => one(conv(xs[0], xs[1], info))
     ConvBackpropInput(info) => one(conv_backprop_input(xs[0], xs[1], info))
     ConvBackpropFilter(info) => one(conv_backprop_filter(xs[0], xs[1], info))
