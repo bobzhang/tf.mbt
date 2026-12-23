@@ -1,11 +1,11 @@
 // Generated file, DON'T EDIT IT
-package "bobzhang/tf/nlp"
+package "moonbit-community/tf/nlp"
 
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/io",
-  "bobzhang/tf/kernel",
-  "bobzhang/tf/layers",
+  "moonbit-community/tf",
+  "moonbit-community/tf/io",
+  "moonbit-community/tf/kernel",
+  "moonbit-community/tf/layers",
 }
 
 // Values

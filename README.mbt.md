@@ -8,7 +8,7 @@ browsers with WebGPU.
 
 | Package | Contents | In tfjs |
 | --- | --- | --- |
-| `bobzhang/tf` | tensors, operations, gradients, optimizers | `tfjs-core` |
+| `moonbit-community/tf` | tensors, operations, gradients, optimizers | `tfjs-core` |
 | `kernel` | the CPU and SIMD backends, and the trait for others | `tfjs-backend-cpu`, `-wasm` |
 | `webgpu` | the WebGPU backend, for the JS target | `tfjs-backend-webgpu` |
 | `layers` | layers, models, training | `tfjs-layers` |

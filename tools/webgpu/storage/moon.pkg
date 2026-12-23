@@ -1,7 +1,7 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/io",
-  "bobzhang/tf/layers",
+  "moonbit-community/tf",
+  "moonbit-community/tf/io",
+  "moonbit-community/tf/layers",
 }
 
 supported_targets = "js"

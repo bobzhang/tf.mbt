@@ -1,10 +1,10 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/browser",
-  "bobzhang/tf/examples/ui",
-  "bobzhang/tf/io",
-  "bobzhang/tf/nlp",
-  "bobzhang/tf/webgpu",
+  "moonbit-community/tf",
+  "moonbit-community/tf/browser",
+  "moonbit-community/tf/examples/ui",
+  "moonbit-community/tf/io",
+  "moonbit-community/tf/nlp",
+  "moonbit-community/tf/webgpu",
   "moonbitlang/core/async",
   "moonbitlang/core/async/js_async",
 }

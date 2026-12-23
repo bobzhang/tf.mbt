@@ -1,6 +1,6 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/kernel",
+  "moonbit-community/tf",
+  "moonbit-community/tf/kernel",
   "moonbitlang/core/async",
   "moonbitlang/core/buffer",
   "moonbitlang/core/double",

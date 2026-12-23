@@ -1,8 +1,8 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/data",
-  "bobzhang/tf/io",
-  "bobzhang/tf/kernel",
+  "moonbit-community/tf",
+  "moonbit-community/tf/data",
+  "moonbit-community/tf/io",
+  "moonbit-community/tf/kernel",
   "moonbitlang/core/async/js_async",
 }
 

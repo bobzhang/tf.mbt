@@ -1,6 +1,6 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/layers",
+  "moonbit-community/tf",
+  "moonbit-community/tf/layers",
   "moonbitlang/core/encoding/base64",
 }
 

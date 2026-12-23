@@ -1,8 +1,8 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/browser",
-  "bobzhang/tf/examples/ui",
-  "bobzhang/tf/webgpu",
+  "moonbit-community/tf",
+  "moonbit-community/tf/browser",
+  "moonbit-community/tf/examples/ui",
+  "moonbit-community/tf/webgpu",
   "moonbitlang/core/math",
   "moonbitlang/core/random",
   "moonbitlang/core/string",

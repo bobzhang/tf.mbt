@@ -1,10 +1,10 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/browser",
-  "bobzhang/tf/data",
-  "bobzhang/tf/examples/ui",
-  "bobzhang/tf/examples/writer/model",
-  "bobzhang/tf/webgpu",
+  "moonbit-community/tf",
+  "moonbit-community/tf/browser",
+  "moonbit-community/tf/data",
+  "moonbit-community/tf/examples/ui",
+  "moonbit-community/tf/examples/writer/model",
+  "moonbit-community/tf/webgpu",
   "moonbitlang/core/async",
 }
 

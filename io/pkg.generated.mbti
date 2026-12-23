@@ -1,9 +1,9 @@
 // Generated file, DON'T EDIT IT
-package "bobzhang/tf/io"
+package "moonbit-community/tf/io"
 
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/kernel",
+  "moonbit-community/tf",
+  "moonbit-community/tf/kernel",
   "moonbitlang/core/json",
 }
 

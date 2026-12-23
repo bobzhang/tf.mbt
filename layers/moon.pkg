@@ -1,7 +1,7 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/data",
-  "bobzhang/tf/io",
+  "moonbit-community/tf",
+  "moonbit-community/tf/data",
+  "moonbit-community/tf/io",
   "moonbitlang/core/async",
   "moonbitlang/core/cmp",
   "moonbitlang/core/math",
@@ -10,11 +10,11 @@ import {
 
 #cfg(target="js")
 import {
-  "bobzhang/tf/webgpu",
+  "moonbit-community/tf/webgpu",
 } for "test"
 
 import {
-  "bobzhang/tf/data",
+  "moonbit-community/tf/data",
   "moonbitlang/core/async",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/json",

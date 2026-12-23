@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "bobzhang/tf/webgpu/internal/schedule"
+package "moonbit-community/tf/webgpu/internal/schedule"
 
 // Values
 pub fn schedule(Array[Node], Int32, max_buffers~ : Int32, inline? : Bool) -> Schedule

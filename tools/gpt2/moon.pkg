@@ -1,7 +1,7 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/io",
-  "bobzhang/tf/nlp",
+  "moonbit-community/tf",
+  "moonbit-community/tf/io",
+  "moonbit-community/tf/nlp",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",

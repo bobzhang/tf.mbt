@@ -1,6 +1,6 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/io",
+  "moonbit-community/tf",
+  "moonbit-community/tf/io",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/immut/vector",
@@ -9,7 +9,7 @@ import {
 
 #cfg(target="js")
 import {
-  "bobzhang/tf/webgpu",
+  "moonbit-community/tf/webgpu",
 } for "test"
 
 #cfg(not(target="wasm-gc"))

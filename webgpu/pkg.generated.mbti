@@ -1,8 +1,8 @@
 // Generated file, DON'T EDIT IT
-package "bobzhang/tf/webgpu"
+package "moonbit-community/tf/webgpu"
 
 import {
-  "bobzhang/tf/kernel",
+  "moonbit-community/tf/kernel",
 }
 
 // Values

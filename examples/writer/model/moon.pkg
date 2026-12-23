@@ -1,6 +1,6 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/layers",
-  "bobzhang/tf/nlp",
+  "moonbit-community/tf",
+  "moonbit-community/tf/layers",
+  "moonbit-community/tf/nlp",
   "moonbitlang/core/random",
 }

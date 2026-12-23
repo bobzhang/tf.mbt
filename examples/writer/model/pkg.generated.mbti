@@ -1,9 +1,9 @@
 // Generated file, DON'T EDIT IT
-package "bobzhang/tf/examples/writer/model"
+package "moonbit-community/tf/examples/writer/model"
 
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/layers",
+  "moonbit-community/tf",
+  "moonbit-community/tf/layers",
   "moonbitlang/core/random",
 }
 

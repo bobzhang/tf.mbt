@@ -1,8 +1,8 @@
 // Generated file, DON'T EDIT IT
-package "bobzhang/tf/examples/fluid/solver"
+package "moonbit-community/tf/examples/fluid/solver"
 
 import {
-  "bobzhang/tf",
+  "moonbit-community/tf",
 }
 
 // Values

@@ -1,7 +1,7 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/layers",
-  "bobzhang/tf/webgpu",
+  "moonbit-community/tf",
+  "moonbit-community/tf/layers",
+  "moonbit-community/tf/webgpu",
   "moonbitlang/core/env",
 }
 

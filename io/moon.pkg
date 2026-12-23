@@ -1,5 +1,5 @@
 import {
-  "bobzhang/tf",
+  "moonbit-community/tf",
   "moonbitlang/core/async",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",

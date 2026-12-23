@@ -1,11 +1,11 @@
 // Generated file, DON'T EDIT IT
-package "bobzhang/tf/browser"
+package "moonbit-community/tf/browser"
 
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/data",
-  "bobzhang/tf/io",
-  "bobzhang/tf/kernel",
+  "moonbit-community/tf",
+  "moonbit-community/tf/data",
+  "moonbit-community/tf/io",
+  "moonbit-community/tf/kernel",
 }
 
 // Values

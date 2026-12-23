@@ -1,12 +1,12 @@
 import {
-  "bobzhang/tf/kernel",
+  "moonbit-community/tf/kernel",
   "moonbitlang/core/math",
   "moonbitlang/core/random",
 }
 
 #cfg(target="js")
 import {
-  "bobzhang/tf/webgpu",
+  "moonbit-community/tf/webgpu",
 } for "test"
 
 import {

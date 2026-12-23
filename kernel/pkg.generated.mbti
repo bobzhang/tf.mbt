@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "bobzhang/tf/kernel"
+package "moonbit-community/tf/kernel"
 
 import {
   "moonbitlang/core/debug",

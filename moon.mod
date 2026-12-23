@@ -1,10 +1,10 @@
-name = "bobzhang/tf"
+name = "moonbit-community/tf"
 
 version = "0.1.0"
 
 readme = "README.mbt.md"
 
-repository = ""
+repository = "https://github.com/moonbit-community/tf.mbt"
 
 license = "Apache-2.0"
 

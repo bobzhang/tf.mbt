@@ -1,15 +1,15 @@
 import {
-  "bobzhang/tf",
-  "bobzhang/tf/io",
-  "bobzhang/tf/kernel",
-  "bobzhang/tf/layers",
+  "moonbit-community/tf",
+  "moonbit-community/tf/io",
+  "moonbit-community/tf/kernel",
+  "moonbit-community/tf/layers",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/math",
 }
 
 #cfg(target="js")
 import {
-  "bobzhang/tf/webgpu",
+  "moonbit-community/tf/webgpu",
 } for "test"
 
 import {
